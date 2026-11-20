@@ -144,6 +144,31 @@ describe("MCP Server", () => {
     expect(String(fetchSpy.mock.calls[0][0])).toContain("rejestr=S");
   });
 
+  it("advertises an object output schema for the analytical tools and none for the raw extracts", () => {
+    const withOutput = Object.values(tools)
+      .filter((tool) => tool.outputSchema)
+      .map((tool) => tool.name)
+      .sort();
+    expect(withOutput).toEqual(["Check_KRS_Status", "Check_KRS_Watchlist", "Get_KRS_Entity_Profile", "Get_KRS_Entry_History"]);
+    for (const name of withOutput) expect({ name, type: tools[name].outputSchema?.type }).toEqual({ name, type: "object" });
+  });
+
+  it("returns structured content that the SDK validated against the output schema", async () => {
+    jest.spyOn(global, "fetch").mockImplementation(async (input) =>
+      String(input).includes("OdpisAktualny")
+        ? jsonResponse(200, { odpis: { naglowekA: { numerKRS: KRS }, dane: { dzial1: { danePodmiotu: { nazwa: "SPÓŁKA TESTOWA" } } } } })
+        : jsonResponse(404)
+    );
+
+    const found = await client.callTool({ name: "Check_KRS_Status", arguments: { krs: KRS, rejestr: "P" } });
+    const missing = await client.callTool({ name: "Get_KRS_Entry_History", arguments: { krs: KRS, rejestr: "P" } });
+
+    expect(found.isError).toBeFalsy();
+    expect(found.structuredContent).toMatchObject({ wynik: "raport", krs: KRS, rejestr: "P", nazwa: "SPÓŁKA TESTOWA" });
+    expect(missing.isError).toBeFalsy();
+    expect(missing.structuredContent).toEqual({ wynik: "nie_znaleziono", krs: KRS, sprawdzoneRejestry: ["P"] });
+  });
+
   it("reports invalid arguments as a tool error without calling the KRS API", async () => {
     const fetchSpy = jest.spyOn(global, "fetch");
 

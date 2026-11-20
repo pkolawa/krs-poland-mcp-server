@@ -1,7 +1,8 @@
 import { buildExtractUrls, fetchBulletin } from "./api.js";
 import { checkKrsStatusTool } from "../tools/checkStatus.js";
-import { checkWatchlist, todayInPoland } from "../tools/watchlist.js";
+import { checkKrsWatchlistTool, checkWatchlist, todayInPoland } from "../tools/watchlist.js";
 import { getKrsEntryHistoryTool, EntryHistoryArgs } from "../tools/entryHistory.js";
+import { expectStructuredResult } from "../test-utils.js";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -192,6 +193,8 @@ describe("KRS public API integration", () => {
 describe("Check_KRS_Status against the public API", () => {
   async function status(krs: string): Promise<string> {
     const result = await checkKrsStatusTool.handler({ krs });
+    // Real data must pass the output schema – otherwise the SDK would turn the answer into an error.
+    expectStructuredResult(result, checkKrsStatusTool.outputSchema);
     return result.content[0].text;
   }
 
@@ -262,6 +265,7 @@ describe("KRS bulletin (Biuletyn) against the public API", () => {
     const unknown = "0999999999";
 
     const result = await checkWatchlist({ krs: [...changed, unknown], data: day });
+    expectStructuredResult(result, checkKrsWatchlistTool.outputSchema);
     const text = result.content[0].text;
     const report = JSON.parse(text.slice(text.indexOf("{"))) as {
       zmiany: Array<{ krs: string; dni: string[]; ostatniWpis?: { numer: number | null }; blad?: string }>;
@@ -284,6 +288,7 @@ describe("Get_KRS_Entry_History against the public API", () => {
 
   async function history(args: EntryHistoryArgs): Promise<string> {
     const result = await getKrsEntryHistoryTool.handler(args);
+    expectStructuredResult(result, getKrsEntryHistoryTool.outputSchema);
     return result.content[0].text;
   }
 
@@ -329,7 +334,9 @@ describe("Get_KRS_Entry_History against the public API", () => {
 describe("Get_KRS_Entity_Profile against the public API", () => {
   it("builds a compact PKP profile with identifiers, representation and no personal data", async () => {
     const { getKrsEntityProfileTool } = await import("../tools/entityProfile.js");
-    const output = (await getKrsEntityProfileTool.handler({ krs: "0000019193" })).content[0].text;
+    const result = await getKrsEntityProfileTool.handler({ krs: "0000019193" });
+    expectStructuredResult(result, getKrsEntityProfileTool.outputSchema);
+    const output = result.content[0].text;
     const profile = JSON.parse(output.slice(output.indexOf("{"))) as UnknownRecord;
 
     expect(profile).toMatchObject({ krs: "0000019193", rejestr: "P", identyfikatory: { nip: "5250000251" } });

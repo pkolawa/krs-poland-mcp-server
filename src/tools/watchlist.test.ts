@@ -1,6 +1,6 @@
-import { checkWatchlist, resolveDateRange, todayInPoland, WatchlistArgs } from "./watchlist.js";
+import { checkKrsWatchlistTool, checkWatchlist, resolveDateRange, todayInPoland, WatchlistArgs } from "./watchlist.js";
 import { KrsExtract } from "../types/krs.js";
-import { htmlResponse, jsonResponse } from "../test-utils.js";
+import { htmlResponse, jsonResponse, expectStructuredResult } from "../test-utils.js";
 
 const ACTIVE_KRS = "0000012345";
 const DELETED_KRS = "0000005433";
@@ -72,8 +72,10 @@ function bulletinCalls(fetchSpy: jest.SpyInstance): string[] {
   return fetchSpy.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/Biuletyn/"));
 }
 
+/** Runs the tool; a successful answer is also checked against its outputSchema. */
 async function run(args: WatchlistArgs) {
   const result = await checkWatchlist(args, NOW);
+  expectStructuredResult(result, checkKrsWatchlistTool.outputSchema);
   const text = result.content[0].text;
   const brace = text.indexOf("{");
   return {

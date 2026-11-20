@@ -60,6 +60,7 @@ export function createServer(): McpServer {
               "register. Returns a compact report " +
               "instead of the raw extract. The register (P/S) is optional – both are checked when omitted.",
           inputSchema: z.object(checkKrsStatusTool.schema),
+          outputSchema: checkKrsStatusTool.outputSchema,
           annotations: { readOnlyHint: true, openWorldHint: true }
       },
       (params) => checkKrsStatusTool.handler(params)
@@ -75,6 +76,7 @@ export function createServer(): McpServer {
               "its name, last register entry (number, date, case reference, court) and the status assessment of " +
               "Check_KRS_Status. Also lists entities without entries and bulletin days that could not be fetched.",
           inputSchema: z.object(checkKrsWatchlistTool.schema),
+          outputSchema: checkKrsWatchlistTool.outputSchema,
           annotations: { readOnlyHint: true, openWorldHint: true }
       },
       (params) => checkKrsWatchlistTool.handler(params)
@@ -91,6 +93,7 @@ export function createServer(): McpServer {
               "and changed – e.g. name, address, capital, board members, PKD codes. Works also for entities deleted " +
               "from the register. The register (P/S) is optional – both are checked when omitted.",
           inputSchema: z.object(getKrsEntryHistoryTool.schema),
+          outputSchema: getKrsEntryHistoryTool.outputSchema,
           annotations: { readOnlyHint: true, openWorldHint: true }
       },
       (params) => getKrsEntryHistoryTool.handler(params)
@@ -107,6 +110,7 @@ export function createServer(): McpServer {
               "are not), PKD activity codes, purpose and public-benefit status for associations, branches, and a one-line " +
               "status assessment. Personal data is never returned. The register (P/S) is optional – both are checked when omitted.",
           inputSchema: z.object(getKrsEntityProfileTool.schema),
+          outputSchema: getKrsEntityProfileTool.outputSchema,
           annotations: { readOnlyHint: true, openWorldHint: true }
       },
       (params) => getKrsEntityProfileTool.handler(params)

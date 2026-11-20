@@ -2,15 +2,18 @@ import { fetchKrsExtractFromRegisters } from "../utils/api.js";
 import { KrsExtract } from "../types/krs.js";
 import { krsLookupInputSchema, Rejestr, registersToCheck } from "../schemas/krs.js";
 import { buildEntityProfile, ProfileReport } from "../analysis/profile.js";
-import { formatCompactJson } from "../utils/format.js";
-import { apiFailureMessage, errorResult, textResult } from "./result.js";
+import { profileOutputSchema, ProfileOutput } from "../schemas/output.js";
+import { apiFailureMessage, errorResult, structuredResult } from "./result.js";
 
+const STRUCK_OFF_HINT =
+  "Podmiot wykreślony z rejestru nie ma karty – jego status i historię pokażą Check_KRS_Status i Get_KRS_Entry_History.";
 
-function formatProfile(profile: ProfileReport): string {
-  return (
+function profileResult(profile: ProfileReport) {
+  const output: ProfileOutput = { wynik: "karta", ...profile };
+  return structuredResult(
     `Karta podmiotu – ${profile.nazwa ?? "Nieznana nazwa"} (KRS ${profile.krs}, rejestr ${profile.rejestr})\n` +
-    `Status: ${profile.status.ocena} – ${profile.status.podsumowanie}\n\n` +
-    formatCompactJson(profile)
+      `Status: ${profile.status.ocena} – ${profile.status.podsumowanie}`,
+    output
   );
 }
 
@@ -20,6 +23,7 @@ function formatProfile(profile: ProfileReport): string {
  */
 export const getKrsEntityProfileTool = {
   schema: krsLookupInputSchema,
+  outputSchema: profileOutputSchema,
   handler: async (args: { krs: string; rejestr?: Rejestr }) => {
     const { krs, rejestr } = args;
     const registers = registersToCheck(rejestr);
@@ -27,14 +31,16 @@ export const getKrsEntityProfileTool = {
 
     switch (result.status) {
       case "ok":
-        return textResult(formatProfile(buildEntityProfile(result.data, result.rejestr, krs)));
+        return profileResult(buildEntityProfile(result.data, result.rejestr, krs));
       case "error":
         return errorResult(`Nie udało się pobrać odpisu aktualnego dla KRS ${krs} – ${apiFailureMessage(result.reason)}`);
-      case "not_found":
-        return textResult(
-          `Nie znaleziono odpisu aktualnego dla KRS ${krs} w rejestrze ${registers.join(" ani ")}. ` +
-            "Podmiot wykreślony z rejestru nie ma karty – jego status i historię pokażą Check_KRS_Status i Get_KRS_Entry_History."
+      case "not_found": {
+        const output: ProfileOutput = { wynik: "nie_znaleziono", krs, sprawdzoneRejestry: registers, uwagi: [STRUCK_OFF_HINT] };
+        return structuredResult(
+          `Nie znaleziono odpisu aktualnego dla KRS ${krs} w rejestrze ${registers.join(" ani ")}. ${STRUCK_OFF_HINT}`,
+          output
         );
+      }
     }
   },
 };

@@ -5,7 +5,8 @@ import { getLastEntry, LastEntry } from "../utils/format.js";
 import { krsNumberSchema, Rejestr } from "../schemas/krs.js";
 import { parseKrsDate, StatusAssessment } from "../analysis/status.js";
 import { lookupEntityStatus } from "./checkStatus.js";
-import { apiFailureMessage, errorResult, textResult } from "./result.js";
+import { watchlistOutputSchema, WatchlistOutput } from "../schemas/output.js";
+import { apiFailureMessage, errorResult, structuredResult } from "./result.js";
 
 /**
  * Obserwowane podmioty: które z podanych numerów KRS miały wpis w rejestrze danego dnia
@@ -210,7 +211,8 @@ export async function checkWatchlist(args: WatchlistArgs, now: Date = new Date()
   const headline =
     `Obserwowane podmioty w KRS – ${rangeLabel(range)}: ` +
     `wpisy u ${hits.length} z ${watched.length} ${watched.length === 1 ? "podmiotu" : "podmiotów"}.${failedSuffix}`;
-  return textResult(`${headline}\n\n${JSON.stringify(report, null, 2)}`);
+  const output: WatchlistOutput = report;
+  return structuredResult(headline, output);
 }
 
 export const checkKrsWatchlistTool = {
@@ -231,5 +233,6 @@ export const checkKrsWatchlistTool = {
           "(domyślnie true). false – tylko lista numerów i dni."
       ),
   },
+  outputSchema: watchlistOutputSchema,
   handler: (args: WatchlistArgs) => checkWatchlist(args),
 };

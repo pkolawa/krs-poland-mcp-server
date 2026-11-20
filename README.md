@@ -70,6 +70,10 @@ The server provides the following tools (checklist):
   { "krs": ["0000019193", "0000109411"], "odDaty": "2026-11-01", "doDaty": "2026-11-12" }
   ```
 
+### Structured output
+
+The four analytical tools — status, profile, entry history and watchlist — declare an `outputSchema` and return their report as `structuredContent`, so clients get typed data without parsing text. The text block carries a short description followed by the same JSON on one line, for clients that read text only. In the status, profile and history answers a `wynik` field tells the variants apart: `raport`, `karta`, `lista` or `wpis` for a report, `brak_wpisu` when the requested entry number does not exist, and `nie_znaleziono` when no register has the entity (with `sprawdzoneRejestry`). Failures — an API error or invalid arguments — are returned with `isError: true` and no structured content. The raw extract tools return text only, as their JSON is the API's own and can run to hundreds of thousands of characters.
+
 ## Prompts
 
 - **Weryfikacja kontrahenta w KRS** (`weryfikacja-kontrahenta`): arguments `krs` (required), `rejestr` and `kontekst` (e.g. "umowa dostawy na 200 tys. zł"). Walks the model through the entity profile, the status check and the last 12 months of register entries, and asks for a report with a green/yellow/red assessment and a plain answer to who can sign a contract on the entity's behalf.

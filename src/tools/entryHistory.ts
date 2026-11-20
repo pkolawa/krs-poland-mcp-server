@@ -2,7 +2,6 @@ import { z } from "zod";
 import { fetchKrsExtractFromRegisters } from "../utils/api.js";
 import { KrsExtract } from "../types/krs.js";
 import { krsLookupInputSchema, Rejestr, registersToCheck } from "../schemas/krs.js";
-import { formatCompactJson } from "../utils/format.js";
 import { plural } from "../analysis/status.js";
 import {
   DEFAULT_ENTRY_LIMIT,
@@ -14,7 +13,8 @@ import {
   MAX_ENTRY_LIMIT,
   parseDateInput,
 } from "../analysis/history.js";
-import { apiFailureMessage, errorResult, textResult } from "./result.js";
+import { entryHistoryOutputSchema, EntryHistoryOutput } from "../schemas/output.js";
+import { apiFailureMessage, errorResult, structuredResult } from "./result.js";
 
 export interface EntryHistoryArgs {
   krs: string;
@@ -29,7 +29,7 @@ function entityLabel(report: { nazwa: string | null; krs: string; rejestr: Rejes
   return `${report.nazwa ?? "Nieznana nazwa"} (KRS ${report.krs}, rejestr ${report.rejestr})`;
 }
 
-function formatList(list: EntryList): string {
+function listResult(list: EntryList) {
   const range =
     list.pierwszyWpis && list.ostatniWpis
       ? ` (pierwszy z ${list.pierwszyWpis.dataWpisu ?? "?"}, ostatni nr ${list.ostatniWpis.numerWpisu} z ${list.ostatniWpis.dataWpisu ?? "?"})`
@@ -42,31 +42,34 @@ function formatList(list: EntryList): string {
         : "") +
       ". Co zmienił konkretny wpis: podaj numerWpisu."
     : `Brak wpisów${scope}.`;
-  return `Historia wpisów – ${entityLabel(list)}\nWpisów w KRS: ${list.liczbaWpisow}${range}. ${shown}\n\n${formatCompactJson(list)}`;
+  const output: EntryHistoryOutput = { wynik: "lista", ...list };
+  return structuredResult(`Historia wpisów – ${entityLabel(list)}\nWpisów w KRS: ${list.liczbaWpisow}${range}. ${shown}`, output);
 }
 
-function formatEntry(changes: EntryChanges): string {
+function entryResult(changes: EntryChanges) {
   const { wpis } = changes;
-  return (
-    `Wpis nr ${wpis.numerWpisu} z ${wpis.dataWpisu ?? "?"} – ${wpis.opis ?? "bez opisu"}\n` +
-    `${entityLabel(changes)}\n\n` +
-    formatCompactJson(changes)
+  const output: EntryHistoryOutput = { wynik: "wpis", ...changes };
+  return structuredResult(
+    `Wpis nr ${wpis.numerWpisu} z ${wpis.dataWpisu ?? "?"} – ${wpis.opis ?? "bez opisu"}\n${entityLabel(changes)}`,
+    output
   );
 }
 
-function render(extract: KrsExtract, rejestr: Rejestr, args: EntryHistoryArgs): string {
+function render(extract: KrsExtract, rejestr: Rejestr, args: EntryHistoryArgs) {
   const { krs, numerWpisu } = args;
   if (numerWpisu !== undefined) {
     const changes = describeEntry(extract, rejestr, krs, numerWpisu);
-    if (changes) return formatEntry(changes);
-    const last = getEntries(extract).at(-1)?.numerWpisu;
-    return (
+    if (changes) return entryResult(changes);
+    const last = getEntries(extract).at(-1)?.numerWpisu ?? null;
+    const output: EntryHistoryOutput = { wynik: "brak_wpisu", krs, rejestr, numerWpisu, ostatniNumerWpisu: last };
+    return structuredResult(
       `Odpis pełny KRS ${krs} (rejestr ${rejestr}) nie zawiera wpisu nr ${numerWpisu}` +
-      (last !== undefined ? ` – wpisy mają numery od 1 do ${last}.` : " – odpis nie zawiera listy wpisów.")
+        (last !== null ? ` – wpisy mają numery od 1 do ${last}.` : " – odpis nie zawiera listy wpisów."),
+      output
     );
   }
   const odDaty = args.odDaty ? (parseDateInput(args.odDaty) ?? undefined) : undefined;
-  return formatList(listEntries(extract, rejestr, krs, { odDaty, limit: args.limit }));
+  return listResult(listEntries(extract, rejestr, krs, { odDaty, limit: args.limit }));
 }
 
 /**
@@ -97,15 +100,17 @@ export const getKrsEntryHistoryTool = {
       .optional()
       .describe(`Maksymalna liczba wpisów na liście, od najnowszego (domyślnie ${DEFAULT_ENTRY_LIMIT}, maks. ${MAX_ENTRY_LIMIT}).`),
   },
+  outputSchema: entryHistoryOutputSchema,
   handler: async (args: EntryHistoryArgs) => {
     const { krs, rejestr } = args;
     const registers = registersToCheck(rejestr);
     const result = await fetchKrsExtractFromRegisters<KrsExtract, Rejestr>("OdpisPelny", krs, registers);
 
-    if (result.status === "ok") return textResult(render(result.data, result.rejestr, args));
+    if (result.status === "ok") return render(result.data, result.rejestr, args);
     if (result.status === "error") {
       return errorResult(`Nie udało się pobrać odpisu pełnego dla KRS ${krs} – ${apiFailureMessage(result.reason)}`);
     }
-    return textResult(`Nie znaleziono podmiotu o numerze KRS ${krs} w rejestrze ${registers.join(" ani ")}.`);
+    const output: EntryHistoryOutput = { wynik: "nie_znaleziono", krs, sprawdzoneRejestry: registers };
+    return structuredResult(`Nie znaleziono podmiotu o numerze KRS ${krs} w rejestrze ${registers.join(" ani ")}.`, output);
   },
 };

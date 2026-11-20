@@ -1,6 +1,6 @@
 import { checkKrsStatusTool } from "./checkStatus.js";
 import { KrsExtract } from "../types/krs.js";
-import { jsonResponse } from "../test-utils.js";
+import { jsonResponse, expectStructuredResult } from "../test-utils.js";
 
 const KRS = "0000012345";
 
@@ -46,7 +46,9 @@ function mockApi(routes: Routes) {
   });
 }
 
+/** The answer's text; a successful one is also checked against the tool's outputSchema. */
 function text(result: Awaited<ReturnType<typeof checkKrsStatusTool.handler>>): string {
+  expectStructuredResult(result, checkKrsStatusTool.outputSchema);
   return result.content[0].text;
 }
 
@@ -92,9 +94,15 @@ describe("Check_KRS_Status handler", () => {
   it("says the entity was not found when every register answers 404", async () => {
     const fetchSpy = mockApi({});
 
-    const output = text(await checkKrsStatusTool.handler({ krs: KRS }));
+    const result = await checkKrsStatusTool.handler({ krs: KRS });
+    const output = text(result);
 
-    expect(output).toBe(`Nie znaleziono podmiotu o numerze KRS ${KRS} w rejestrze P ani S.`);
+    expect(output.split("\n\n")[0]).toBe(`Nie znaleziono podmiotu o numerze KRS ${KRS} w rejestrze P ani S.`);
+    expect(expectStructuredResult(result, checkKrsStatusTool.outputSchema)).toEqual({
+      wynik: "nie_znaleziono",
+      krs: KRS,
+      sprawdzoneRejestry: ["P", "S"],
+    });
     // 2 registers × 2 extract types × 2 URL variants, each answered once (no retries on 404).
     expect(fetchSpy).toHaveBeenCalledTimes(8);
   });

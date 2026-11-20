@@ -2,15 +2,16 @@ import { fetchKrsExtractFromRegisters, KrsErrorReason } from "../utils/api.js";
 import { KrsExtract } from "../types/krs.js";
 import { krsLookupInputSchema, Rejestr, registersToCheck } from "../schemas/krs.js";
 import { analyzeCurrentExtract, analyzeEntityWithoutCurrentExtract, StatusReport } from "../analysis/status.js";
-import { apiFailureMessage, errorResult, textResult } from "./result.js";
+import { statusOutputSchema, StatusOutput } from "../schemas/output.js";
+import { apiFailureMessage, errorResult, structuredResult } from "./result.js";
 
 
-function formatReport(report: StatusReport): string {
-  const name = report.nazwa ?? "Nieznana nazwa";
-  return (
-    `Status podmiotu – ${name} (KRS ${report.krs}, rejestr ${report.rejestr})\n` +
-    `Ocena: ${report.ocena} – ${report.podsumowanie}\n\n` +
-    JSON.stringify(report, null, 2)
+function reportResult(report: StatusReport) {
+  const output: StatusOutput = { wynik: "raport", ...report };
+  return structuredResult(
+    `Status podmiotu – ${report.nazwa ?? "Nieznana nazwa"} (KRS ${report.krs}, rejestr ${report.rejestr})\n` +
+      `Ocena: ${report.ocena} – ${report.podsumowanie}`,
+    output
   );
 }
 
@@ -49,6 +50,7 @@ export async function lookupEntityStatus(krs: string, registers: Rejestr[]): Pro
  */
 export const checkKrsStatusTool = {
   schema: krsLookupInputSchema,
+  outputSchema: statusOutputSchema,
   handler: async (args: { krs: string; rejestr?: Rejestr }) => {
     const { krs, rejestr } = args;
     const registers = registersToCheck(rejestr);
@@ -57,7 +59,7 @@ export const checkKrsStatusTool = {
     switch (lookup.status) {
       case "current":
       case "without_current":
-        return textResult(formatReport(lookup.report));
+        return reportResult(lookup.report);
       case "error":
         return errorResult(
           lookup.stage === "OdpisAktualny"
@@ -65,8 +67,10 @@ export const checkKrsStatusTool = {
             : `Nie udało się ustalić statusu KRS ${krs}: brak odpisu aktualnego, a odpisu pełnego nie udało się pobrać – ` +
                 apiFailureMessage(lookup.reason)
         );
-      case "not_found":
-        return textResult(`Nie znaleziono podmiotu o numerze KRS ${krs} w rejestrze ${registers.join(" ani ")}.`);
+      case "not_found": {
+        const output: StatusOutput = { wynik: "nie_znaleziono", krs, sprawdzoneRejestry: registers };
+        return structuredResult(`Nie znaleziono podmiotu o numerze KRS ${krs} w rejestrze ${registers.join(" ani ")}.`, output);
+      }
     }
   },
 };

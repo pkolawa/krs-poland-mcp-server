@@ -66,9 +66,14 @@ Wymagane logowania: `npm login` oraz `mcp-publisher login github` (token rejestr
 - Walidacja inputów przez Zod – wspólne schematy w `src/schemas/krs.ts`; rejestr jest opcjonalny we wszystkich
   narzędziach (bez niego sprawdzane są kolejno P i S)
 - Każde narzędzie ma `annotations: { readOnlyHint: true, openWorldHint: true }`
-- Wyniki narzędzi przez `textResult` / `errorResult` (`src/tools/result.ts`): `isError: true` tylko przy
-  niepowodzeniu (błąd API, niepoprawne wejście); „nie znaleziono” to zwykła odpowiedź
-- Odpowiedzi MCP zawierają `type: "text"` z JSON w treści
+- Wyniki narzędzi przez `structuredResult` / `textResult` / `errorResult` (`src/tools/result.ts`): `isError: true`
+  tylko przy niepowodzeniu (błąd API, niepoprawne wejście); „nie znaleziono” to zwykła odpowiedź
+- Narzędzia analityczne (status, karta, historia, watchlist) mają `outputSchema` (`src/schemas/output.ts`) i zwracają
+  `structuredContent`; tekst to opis, pusta linia i ten sam JSON bez wcięć. Pole `wynik` odróżnia warianty
+  (`raport`/`karta`/`lista`/`wpis`/`brak_wpisu`/`nie_znaleziono`), watchlist ma jeden kształt. SDK sprawdza
+  `structuredContent` ze schematem przy każdym udanym wywołaniu – niezgodność zamienia odpowiedź w błąd, więc nowe pole
+  raportu trzeba dopisać do schematu (testy: `expectStructuredResult` z `src/test-utils.ts` wykrywa pola spoza schematu).
+  Surowe odpisy (`Get_Current_KRS_Record`, `Get_Full_KRS_Record`) zwracają tylko tekst z JSON-em API
 - API KRS: `https://api-krs.ms.gov.pl/api/krs/{typ}/{krs}?rejestr={P|S}&format=json`
 - Odpis aktualny: nagłówek `naglowekA`, pola proste; ostatni wpis tylko jako `numer/data/sygnatura/sąd…OstatniegoWpisu`
   (bez opisu – opis wpisu ma tylko odpis pełny). Odpis pełny: `naglowekP` z listą `wpis`,
@@ -96,17 +101,18 @@ src/tools/          — handlery narzędzi MCP (extract.ts: fabryka narzędzi od
                       checkStatus.ts eksportuje też lookupEntityStatus,
                       używany przez watchlist.ts)
 src/schemas/krs.ts  — wspólne schematy Zod (numer KRS, opcjonalny rejestr) i registersToCheck (P, potem S)
+src/schemas/output.ts — schematy wyjścia (outputSchema) narzędzi analitycznych
 src/analysis/       — analiza odpisu (status.ts: sygnały z działów 2–6, wykreślenie;
                       history.ts: lista wpisów i zmiany wprowadzone przez wpis;
                       profile.ts: karta podmiotu; values.ts: odczyt pól z pustymi `{}`/`[]`)
 src/types/krs.ts    — interfejsy odpowiedzi API KRS
 src/utils/api.ts    — HTTP client (fetchKrs → ok / not_found / error), fetchKrsExtractFromRegisters, fetchBulletin
-src/utils/format.ts — nagłówek, odczyt nazwy/numeru/ostatniego wpisu z odpisu aktualnego i pełnego,
-                      zwarty JSON (formatCompactJson)
+src/utils/format.ts — nagłówek, odczyt nazwy/numeru/ostatniego wpisu z odpisu aktualnego i pełnego
 src/utils/concurrency.ts — mapWithConcurrency (mała współbieżność zapytań do API)
 src/prompts/         — prompty MCP (counterpartyCheck.ts: weryfikacja kontrahenta)
 src/test-setup.ts   — setup Jest (czyszczenie cache przed każdym testem)
 src/test-utils.ts   — atrapy odpowiedzi fetch do testów (jsonResponse, htmlResponse ze stroną „Przerwa techniczna”)
+                      i expectStructuredResult (structuredContent zgodny z outputSchema i z JSON-em w tekście)
 ```
 
 @TODO.md
