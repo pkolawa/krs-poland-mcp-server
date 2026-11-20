@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { fetchBulletin } from "../utils/api.js";
+import { fetchBulletin, KrsErrorReason } from "../utils/api.js";
 import { mapWithConcurrency } from "../utils/concurrency.js";
 import { getLastEntry, LastEntry } from "../utils/format.js";
 import { krsNumberSchema, Rejestr } from "../schemas/krs.js";
 import { parseKrsDate, StatusAssessment } from "../analysis/status.js";
 import { lookupEntityStatus } from "./checkStatus.js";
-import { errorResult, textResult } from "./result.js";
+import { apiFailureMessage, errorResult, textResult } from "./result.js";
 
 /**
  * Obserwowane podmioty: które z podanych numerów KRS miały wpis w rejestrze danego dnia
@@ -104,7 +104,7 @@ async function describeHit(krs: string, dni: string[], range: DateRange): Promis
   const lookup = await lookupEntityStatus(krs, ["P", "S"]);
 
   if (lookup.status === "error") {
-    return { krs, dni, blad: `Nie udało się pobrać odpisu (${lookup.stage}) – API KRS zwróciło błąd.` };
+    return { krs, dni, blad: `Nie udało się pobrać odpisu (${lookup.stage}) – ${apiFailureMessage(lookup.reason)}` };
   }
   if (lookup.status === "not_found") {
     return { krs, dni, blad: "Nie znaleziono odpisu w rejestrze P ani S." };
@@ -149,9 +149,11 @@ export async function checkWatchlist(args: WatchlistArgs, now: Date = new Date()
 
   const daysByKrs = new Map<string, string[]>();
   const failedDays: WatchlistReport["niepobraneDni"] = [];
+  let failureReason: KrsErrorReason | undefined;
   for (const { day, result } of bulletins) {
     if (result.status === "error") {
       failedDays.push({ data: day, blad: result.error });
+      failureReason ??= result.reason;
       continue;
     }
     for (const krs of result.data) {
@@ -161,8 +163,10 @@ export async function checkWatchlist(args: WatchlistArgs, now: Date = new Date()
 
   if (failedDays.length === range.days.length) {
     return errorResult(
-      `Nie udało się pobrać biuletynu KRS za ${rangeLabel(range)} – API KRS zwróciło błąd ` +
-        `(${failedDays[0].blad}). Spróbuj ponownie później.`
+      `Nie udało się pobrać biuletynu KRS za ${rangeLabel(range)} – ` +
+        (failureReason
+          ? apiFailureMessage(failureReason)
+          : `API KRS zwróciło błąd (${failedDays[0].blad}). Spróbuj ponownie później.`)
     );
   }
 

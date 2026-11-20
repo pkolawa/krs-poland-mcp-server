@@ -1,5 +1,6 @@
 import { checkWatchlist, resolveDateRange, todayInPoland, WatchlistArgs } from "./watchlist.js";
 import { KrsExtract } from "../types/krs.js";
+import { htmlResponse, jsonResponse } from "../test-utils.js";
 
 const ACTIVE_KRS = "0000012345";
 const DELETED_KRS = "0000005433";
@@ -63,7 +64,7 @@ function mockApi(bulletins: Record<string, Route>, extracts: Record<string, Rout
       route = extracts[`${type}/${segments.at(-1)}/${rejestr}`];
     }
     const { status, body } = route ?? { status: 404 };
-    return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
+    return jsonResponse(status, body);
   });
 }
 
@@ -207,6 +208,36 @@ describe("Check_KRS_Watchlist handler", () => {
     expect(text).toContain("Nie udało się pobrać biuletynu KRS za 2026-11-12");
   });
 
+  it("says the API is in a technical break when the bulletin answers with the HTML page", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue(htmlResponse());
+
+    const { result, text } = await run({ krs: [ACTIVE_KRS], odDaty: "2026-11-11", doDaty: "2026-11-12" });
+
+    expect(result).toHaveProperty("isError", true);
+    expect(text).toBe(
+      "Nie udało się pobrać biuletynu KRS za 2026-11-11 – 2026-11-12 (2 dni) – API KRS ma przerwę techniczną – " +
+        "zamiast danych zwraca stronę „Przerwa techniczna”. Spróbuj ponownie później; ponowienie od razu nic nie da."
+    );
+    // One request per day, no retries.
+    expect(bulletinCalls(fetchSpy)).toHaveLength(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why a hit has no details when the extract answers with the technical-break page", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async (input) =>
+        String(input).includes("/Biuletyn/") ? jsonResponse(200, ["12345"]) : htmlResponse()
+      );
+
+    const { report } = await run({ krs: [ACTIVE_KRS], data: "2026-11-12" });
+
+    expect(report.zmiany).toHaveLength(1);
+    expect(report.zmiany[0].blad).toContain("Nie udało się pobrać odpisu (OdpisAktualny) – API KRS ma przerwę techniczną");
+  });
+
   it("keeps a hit whose extract could not be fetched and says why", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     mockApi(
@@ -220,7 +251,7 @@ describe("Check_KRS_Watchlist handler", () => {
       {
         krs: ACTIVE_KRS,
         dni: ["2026-11-12"],
-        blad: "Nie udało się pobrać odpisu (OdpisAktualny) – API KRS zwróciło błąd.",
+        blad: "Nie udało się pobrać odpisu (OdpisAktualny) – API KRS zwróciło błąd. Spróbuj ponownie później.",
       },
     ]);
   });

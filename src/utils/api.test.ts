@@ -11,6 +11,7 @@ import {
   normalizeKrsNumber,
 } from "./api.js";
 import { KrsExtract } from "../types/krs.js";
+import { htmlResponse, jsonResponse, MAINTENANCE_PAGE } from "../test-utils.js";
 
 // Using a well-known, stable entity (GUS) for reliable testing.
 const TEST_KRS_NUMBER = '0000109411';
@@ -97,11 +98,7 @@ describe('KRS API Utilities', () => {
 
     it('should return parsed JSON for a successful response', async () => {
       const url = buildExtractUrl({ type: 'OdpisAktualny', rejestr: 'P', krs: TEST_KRS_NUMBER });
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => SAMPLE_ODPIS_AKTUALNY,
-      } as Response);
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(200, SAMPLE_ODPIS_AKTUALNY));
 
       const response = await makeKRSRequest<KrsExtract>(url);
 
@@ -117,11 +114,7 @@ describe('KRS API Utilities', () => {
 
     it('should return parsed JSON for a different extract type', async () => {
       const url = buildExtractUrl({ type: 'OdpisPelny', rejestr: 'P', krs: TEST_KRS_NUMBER });
-      jest.spyOn(global, 'fetch').mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => SAMPLE_ODPIS_PELNY,
-      } as Response);
+      jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(200, SAMPLE_ODPIS_PELNY));
 
       const response = await makeKRSRequest<KrsExtract>(url);
 
@@ -130,11 +123,7 @@ describe('KRS API Utilities', () => {
 
     it('should return null immediately for 404 without retrying', async () => {
       const url = buildExtractUrl({ type: 'OdpisAktualny', rejestr: 'P', krs: '0000000001' });
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
-        ok: false,
-        status: 404,
-        json: async () => ({ message: 'Not found' }),
-      } as Response);
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(404, { message: 'Not found' }));
 
       const response = await makeKRSRequest<KrsExtract>(url);
 
@@ -146,11 +135,7 @@ describe('KRS API Utilities', () => {
       jest.useFakeTimers();
       const url = buildExtractUrl({ type: 'OdpisAktualny', rejestr: 'P', krs: TEST_KRS_NUMBER });
       const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
-        ok: false,
-        status: 503,
-        json: async () => ({}),
-      } as Response);
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(503));
 
       const responsePromise = makeKRSRequest<KrsExtract>(url);
       await jest.advanceTimersByTimeAsync(30_000);
@@ -186,11 +171,7 @@ describe('KRS API Utilities', () => {
         .spyOn(global, 'fetch')
         .mockRejectedValueOnce(new Error('network error'))
         .mockRejectedValueOnce(new Error('network error'))
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => SAMPLE_ODPIS_AKTUALNY,
-        } as Response);
+        .mockResolvedValueOnce(jsonResponse(200, SAMPLE_ODPIS_AKTUALNY));
 
       const responsePromise = makeKRSRequest<KrsExtract>(url);
       await jest.advanceTimersByTimeAsync(30_000);
@@ -206,17 +187,13 @@ describe('KRS API Utilities', () => {
   describe('fetchKrs', () => {
     const urls = buildExtractUrls({ type: 'OdpisAktualny', rejestr: 'P', krs: TEST_KRS_NUMBER });
 
-    function respond(status: number, body: unknown = {}): Response {
-      return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
-    }
-
     afterEach(() => {
       jest.useRealTimers();
       jest.restoreAllMocks();
     });
 
     it('returns ok with data from the first URL that succeeds', async () => {
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(respond(200, SAMPLE_ODPIS_AKTUALNY));
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(200, SAMPLE_ODPIS_AKTUALNY));
 
       const result = await fetchKrs<KrsExtract>(urls);
 
@@ -228,8 +205,8 @@ describe('KRS API Utilities', () => {
     it('falls back to the next URL after a 404', async () => {
       const fetchSpy = jest
         .spyOn(global, 'fetch')
-        .mockResolvedValueOnce(respond(404))
-        .mockResolvedValueOnce(respond(200, SAMPLE_ODPIS_AKTUALNY));
+        .mockResolvedValueOnce(jsonResponse(404))
+        .mockResolvedValueOnce(jsonResponse(200, SAMPLE_ODPIS_AKTUALNY));
 
       const result = await fetchKrs<KrsExtract>(urls);
 
@@ -253,7 +230,7 @@ describe('KRS API Utilities', () => {
     });
 
     it('returns not_found when every URL answers 404', async () => {
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(respond(404));
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(404));
 
       const result = await fetchKrs<KrsExtract>(urls);
 
@@ -263,7 +240,7 @@ describe('KRS API Utilities', () => {
 
     it('returns error without retrying for other 4xx responses', async () => {
       jest.spyOn(console, 'error').mockImplementation(() => undefined);
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(respond(400));
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(400));
 
       const result = await fetchKrs<KrsExtract>(urls);
 
@@ -275,7 +252,7 @@ describe('KRS API Utilities', () => {
       jest.useFakeTimers();
       jest.spyOn(console, 'error').mockImplementation(() => undefined);
       jest.spyOn(global, 'fetch').mockImplementation(async (input) =>
-        String(input) === urls[0] ? respond(503) : respond(404),
+        String(input) === urls[0] ? jsonResponse(503) : jsonResponse(404),
       );
 
       const resultPromise = fetchKrs<KrsExtract>(urls);
@@ -291,8 +268,8 @@ describe('KRS API Utilities', () => {
       jest.spyOn(console, 'error').mockImplementation(() => undefined);
       const fetchSpy = jest
         .spyOn(global, 'fetch')
-        .mockResolvedValueOnce(respond(429))
-        .mockResolvedValueOnce(respond(200, SAMPLE_ODPIS_AKTUALNY));
+        .mockResolvedValueOnce(jsonResponse(429))
+        .mockResolvedValueOnce(jsonResponse(200, SAMPLE_ODPIS_AKTUALNY));
 
       const resultPromise = fetchKrs<KrsExtract>(urls[0]);
       await jest.advanceTimersByTimeAsync(30_000);
@@ -301,6 +278,75 @@ describe('KRS API Utilities', () => {
       expect(result.status).toBe('ok');
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
+
+    describe('technical break (HTML page instead of JSON)', () => {
+      beforeEach(() => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      });
+
+      it('returns the "Przerwa techniczna" page (HTTP 200) as an error at once, without retries or the fallback URL', async () => {
+        const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(htmlResponse());
+
+        const result = await fetchKrs<KrsExtract>(urls);
+
+        expect(result).toEqual({
+          status: 'error',
+          error: 'przerwa techniczna API KRS (HTTP 200, strona HTML zamiast JSON)',
+          reason: 'maintenance',
+        });
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('recognises the page by its body when the content type does not say HTML', async () => {
+        const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(htmlResponse(200, MAINTENANCE_PAGE, 'application/json'));
+
+        const result = await fetchKrs<KrsExtract>(urls);
+
+        expect(result).toMatchObject({ status: 'error', reason: 'maintenance' });
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['another HTML page', '<html><body>Request rejected</body></html>', 'text/html'],
+        ['plain text', 'Service temporarily unavailable', 'text/plain'],
+      ])('reports %s as invalid_response without retrying', async (_label, body, contentType) => {
+        const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(htmlResponse(200, body, contentType));
+
+        const result = await fetchKrs<KrsExtract>(urls);
+
+        expect(result).toEqual({
+          status: 'error',
+          error: `odpowiedź API KRS nie jest JSON-em (HTTP 200, ${contentType})`,
+          reason: 'invalid_response',
+        });
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not retry a 503 that serves the technical-break page', async () => {
+        const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(htmlResponse(503));
+
+        const result = await fetchKrs<KrsExtract>(urls);
+
+        expect(result).toMatchObject({ status: 'error', reason: 'maintenance' });
+        expect(result).toHaveProperty('error', expect.stringContaining('HTTP 503'));
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('still retries a 5xx with another HTML page (e.g. a proxy error)', async () => {
+        jest.useFakeTimers();
+        const fetchSpy = jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValue(htmlResponse(502, '<html><title>502 Bad Gateway</title></html>'));
+
+        const resultPromise = fetchKrs<KrsExtract>(urls[0]);
+        await jest.advanceTimersByTimeAsync(30_000);
+        await jest.advanceTimersByTimeAsync(60_000);
+        const result = await resultPromise;
+
+        expect(result).toEqual({ status: 'error', error: 'HTTP 502' });
+        expect(fetchSpy).toHaveBeenCalledTimes(3);
+      });
+    });
   });
 
   describe('Biuletyn', () => {
@@ -308,10 +354,6 @@ describe('KRS API Utilities', () => {
       jest.useRealTimers();
       jest.restoreAllMocks();
     });
-
-    function respond(status: number, body?: unknown): Response {
-      return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
-    }
 
     it('builds the bulletin URL for a day', () => {
       expect(buildBulletinUrl('2026-11-12')).toBe('https://api-krs.ms.gov.pl/api/krs/Biuletyn/2026-11-12');
@@ -331,7 +373,7 @@ describe('KRS API Utilities', () => {
     });
 
     it('returns 10-digit numbers without duplicates or malformed items', async () => {
-      jest.spyOn(global, 'fetch').mockResolvedValue(respond(200, ['116', '19193', '116', '19193', '19193', 'x', null]));
+      jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(200, ['116', '19193', '116', '19193', '19193', 'x', null]));
 
       const result = await fetchBulletin('2026-11-12');
 
@@ -339,20 +381,20 @@ describe('KRS API Utilities', () => {
     });
 
     it('treats an empty day as an empty list', async () => {
-      jest.spyOn(global, 'fetch').mockResolvedValue(respond(200, []));
+      jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(200, []));
 
       expect(await fetchBulletin('2026-11-14')).toEqual({ status: 'ok', data: [] });
     });
 
     it('reports 404 as an error rather than an empty day', async () => {
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(respond(404));
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(404));
 
       expect(await fetchBulletin('2026-11-12')).toEqual({ status: 'error', error: 'brak biuletynu (HTTP 404/204)' });
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
     it('reports a body that is not a list as an error', async () => {
-      jest.spyOn(global, 'fetch').mockResolvedValue(respond(200, { message: 'unexpected' }));
+      jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(200, { message: 'unexpected' }));
 
       expect(await fetchBulletin('2026-11-12')).toEqual({
         status: 'error',
@@ -363,7 +405,7 @@ describe('KRS API Utilities', () => {
     it('gives up on a failing day after short retries (2 s, 5 s)', async () => {
       jest.useFakeTimers();
       jest.spyOn(console, 'error').mockImplementation(() => undefined);
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(respond(503));
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(503));
 
       const resultPromise = fetchBulletin('2026-11-12');
       await jest.advanceTimersByTimeAsync(2_000);
@@ -373,12 +415,24 @@ describe('KRS API Utilities', () => {
       expect(result).toEqual({ status: 'error', error: 'HTTP 503' });
       expect(fetchSpy).toHaveBeenCalledTimes(3);
     });
+
+    it('reports the technical-break page at once, without the short retries', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(htmlResponse());
+
+      expect(await fetchBulletin('2026-11-12')).toEqual({
+        status: 'error',
+        error: 'przerwa techniczna API KRS (HTTP 200, strona HTML zamiast JSON)',
+        reason: 'maintenance',
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('cache', () => {
     const url = buildExtractUrl({ type: 'OdpisAktualny', rejestr: 'P', krs: TEST_KRS_NUMBER });
-    const ok = (body: unknown = SAMPLE_ODPIS_AKTUALNY) => ({ ok: true, status: 200, json: async () => body }) as Response;
-    const notFound = () => ({ ok: false, status: 404, json: async () => ({}) }) as Response;
+    const ok = (body: unknown = SAMPLE_ODPIS_AKTUALNY) => jsonResponse(200, body);
+    const notFound = () => jsonResponse(404);
     const originalTtl = process.env.KRS_CACHE_TTL_SECONDS;
 
     afterEach(() => {
@@ -406,10 +460,20 @@ describe('KRS API Utilities', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
 
       const other = buildExtractUrl({ type: 'OdpisAktualny', rejestr: 'S', krs: TEST_KRS_NUMBER });
-      fetchSpy.mockResolvedValue({ ok: false, status: 400, json: async () => ({}) } as Response);
+      fetchSpy.mockResolvedValue(jsonResponse(400));
       expect(await fetchKrs(other)).toEqual({ status: 'error', error: 'HTTP 400' });
       fetchSpy.mockResolvedValue(ok());
       expect((await fetchKrs(other)).status).toBe('ok');
+    });
+
+    it('does not remember the technical-break page', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(htmlResponse());
+      expect(await fetchKrs(url)).toMatchObject({ status: 'error', reason: 'maintenance' });
+
+      fetchSpy.mockResolvedValue(ok());
+      expect(await fetchKrs(url)).toEqual({ status: 'ok', data: SAMPLE_ODPIS_AKTUALNY });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
     it('shares one request between concurrent callers', async () => {
@@ -469,9 +533,9 @@ describe('KRS API Utilities', () => {
       jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
         const rejestr = new URL(String(input)).searchParams.get('rejestr');
         const krs = String(input).match(/\d{10}/)?.[0];
-        if (krs === '0000000001' && rejestr === 'S') return { ok: true, status: 200, json: async () => SAMPLE_ODPIS_AKTUALNY } as Response;
-        if (krs === '0000000003') return { ok: false, status: 400, json: async () => ({}) } as Response;
-        return { ok: false, status: 404, json: async () => ({}) } as Response;
+        if (krs === '0000000001' && rejestr === 'S') return jsonResponse(200, SAMPLE_ODPIS_AKTUALNY);
+        if (krs === '0000000003') return jsonResponse(400);
+        return jsonResponse(404);
       });
 
       expect(await fetchKrsExtractFromRegisters('OdpisAktualny', '0000000001', ['P', 'S'])).toEqual({
@@ -481,6 +545,17 @@ describe('KRS API Utilities', () => {
       });
       expect(await fetchKrsExtractFromRegisters('OdpisAktualny', '0000000002', ['P', 'S'])).toEqual({ status: 'not_found' });
       expect(await fetchKrsExtractFromRegisters('OdpisAktualny', '0000000003', ['P', 'S'])).toEqual({ status: 'error' });
+    });
+
+    it('does not ask the next register during a technical break', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(htmlResponse());
+
+      expect(await fetchKrsExtractFromRegisters('OdpisAktualny', '0000000001', ['P', 'S'])).toEqual({
+        status: 'error',
+        reason: 'maintenance',
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

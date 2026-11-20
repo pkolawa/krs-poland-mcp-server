@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getKrsEntryHistoryTool } from "./entryHistory.js";
 import { KrsExtract } from "../types/krs.js";
+import { jsonResponse } from "../test-utils.js";
 
 const KRS = "0000012345";
 
@@ -41,7 +42,7 @@ function mockApi(routes: Routes) {
     const type = url.pathname.includes("OdpisPelny") ? "OdpisPelny" : "OdpisAktualny";
     const rejestr = url.searchParams.get("rejestr") ?? url.pathname.split("/").at(-2);
     const route = routes[`${type}/${rejestr}`] ?? { status: 404 };
-    return { ok: route.status === 200, status: route.status, json: async () => route.body } as Response;
+    return jsonResponse(route.status, route.body);
   });
 }
 

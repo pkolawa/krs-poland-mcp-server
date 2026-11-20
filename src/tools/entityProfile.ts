@@ -3,7 +3,7 @@ import { KrsExtract } from "../types/krs.js";
 import { krsLookupInputSchema, Rejestr, registersToCheck } from "../schemas/krs.js";
 import { buildEntityProfile, ProfileReport } from "../analysis/profile.js";
 import { formatCompactJson } from "../utils/format.js";
-import { errorResult, textResult } from "./result.js";
+import { apiFailureMessage, errorResult, textResult } from "./result.js";
 
 
 function formatProfile(profile: ProfileReport): string {
@@ -29,7 +29,7 @@ export const getKrsEntityProfileTool = {
       case "ok":
         return textResult(formatProfile(buildEntityProfile(result.data, result.rejestr, krs)));
       case "error":
-        return errorResult(`Nie udało się pobrać odpisu aktualnego dla KRS ${krs} – API KRS zwróciło błąd. Spróbuj ponownie później.`);
+        return errorResult(`Nie udało się pobrać odpisu aktualnego dla KRS ${krs} – ${apiFailureMessage(result.reason)}`);
       case "not_found":
         return textResult(
           `Nie znaleziono odpisu aktualnego dla KRS ${krs} w rejestrze ${registers.join(" ani ")}. ` +
