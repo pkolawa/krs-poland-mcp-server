@@ -8,12 +8,12 @@ const buildOptions = {
   entryPoints: ['src/index.ts'],
   bundle: true,
   platform: 'node',
-  target: 'node16',
+  target: 'node22',
   outfile: 'build/index.mjs',
   format: 'esm',
   // Runtime dependencies are installed from package.json. zod stays external so the server and the SDK
   // share one copy (bundling zod 4 also inflated the output to ~800 kB).
-  external: ['@modelcontextprotocol/sdk', 'zod'],
+  external: ['@modelcontextprotocol/server', 'zod'],
   banner: {
     js: '#!/usr/bin/env node',
   },

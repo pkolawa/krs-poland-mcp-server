@@ -10,7 +10,7 @@ This server is designed to be run with `npx`, allowing you to use it as a tool p
 
 ### Running with `npx`
 
-Requires Node.js 18 or newer (tested on 22 and 24 in CI).
+Requires Node.js 22 or newer (tested on 22 and 24 in CI). Version 2.0 dropped Node.js 18 and 20, which are past their end of life – stay on 1.x if you cannot upgrade.
 
 To start the server, run the following command:
 

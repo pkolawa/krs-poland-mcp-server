@@ -4,7 +4,10 @@ Serwer MCP udostępniający dane z publicznego API Krajowego Rejestru Sądowego 
 
 ## Architektura
 
-- TypeScript + `@modelcontextprotocol/sdk`, transport stdio
+- TypeScript + SDK MCP v2 (`@modelcontextprotocol/server`), transport stdio: `serveStdio(createServer)` w `src/index.ts`.
+  `createServer()` (`src/server.ts`) to fabryka wywoływana raz na połączenie; obsługuje klientów z handshake'iem
+  `initialize` (MCP 2025-06-18 / 2025-11-25) i MCP 2026-07-28. Narzędzia trzymają kształty Zod (`schema`),
+  `z.object()` owija je przy rejestracji. Serwer kończy pracę, gdy klient zamknie stdin
 - Sześć narzędzi MCP: odpis aktualny (`Get_Current_KRS_Record`), pełny (`Get_Full_KRS_Record`),
   kontrola statusu z sygnałami ostrzegawczymi (`Check_KRS_Status`), karta podmiotu (`Get_KRS_Entity_Profile`),
   historia wpisów (`Get_KRS_Entry_History`) i obserwowane podmioty (`Check_KRS_Watchlist`: które z ≤50 numerów KRS miały wpis w danym dniu/zakresie ≤31 dni)
@@ -24,13 +27,14 @@ Serwer MCP udostępniający dane z publicznego API Krajowego Rejestru Sądowego 
   W testach cache czyści `src/test-setup.ts` przed każdym testem
 - Prompt MCP `weryfikacja-kontrahenta` (`src/prompts/counterpartyCheck.ts`): karta → status → historia 12 mies. → raport
 - CI (`.github/workflows/tests.yml`): lint, typecheck, testy i build na Node 22 i 24 + testy integracyjne;
-  `krs-api-integration.yml` codziennie. `engines` deklaruje Node ≥ 18 (zbudowany serwer sprawdzony na 18 i 20)
+  `krs-api-integration.yml` codziennie. `engines` deklaruje Node ≥ 22 (SDK v2 wymaga ≥ 20, a Node 20 nie jest już
+  wspierany); zbudowany serwer sprawdzony na 24 i 26
 - `overrides` w `package.json` wymuszają załatane `glob` (≥ 14.0.2) i `minimatch` (≥ 11.0.1) w narzędziach
   deweloperskich (Jest, ESLint) – do usunięcia, gdy te pakiety same przejdą na nowe wersje. `deepmerge` (Jest)
   nie ma poprawki – niska waga, łączy tylko lokalną konfigurację
 - TypeScript 6: `types: ["node", "jest"]` w `tsconfig.json` (domyślnie pusta lista); ts-jest kompiluje do
   CommonJS z `moduleResolution: "Bundler"` (`Node`/node10 jest przestarzałe)
-- Build: esbuild do jednego pliku ESM (`build/index.mjs`); `@modelcontextprotocol/sdk` i `zod` (v4) są external –
+- Build: esbuild do jednego pliku ESM (`build/index.mjs`, target node22); `@modelcontextprotocol/server` i `zod` (v4) są external –
   instalowane z `dependencies`, dzięki czemu serwer i SDK używają tej samej kopii zod
 
 ## Komendy
@@ -83,7 +87,8 @@ Wymagane logowania: `npm login` oraz `mcp-publisher login github` (token rejestr
 
 ```
 src/index.ts        — entrypoint
-src/server.ts       — rejestracja narzędzi
+src/server.ts       — fabryka serwera (createServer) i rejestracja narzędzi; server.test.ts sprawdza je przez
+                      klienta MCP (`@modelcontextprotocol/client`, InMemoryTransport), bez prywatnych pól SDK
 src/tools/          — handlery narzędzi MCP (extract.ts: fabryka narzędzi odpisu aktualnego/pełnego i filtr działów;
                       checkStatus.ts eksportuje też lookupEntityStatus,
                       używany przez watchlist.ts)

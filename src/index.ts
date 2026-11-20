@@ -1,16 +1,8 @@
-import { server } from "./server.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { createServer } from "./server.js";
 
-async function main() {
-  try {
-    const transport = new StdioServerTransport();
-    await server.connect(transport);
-    console.error("KRS Poland MCP Server running on stdio");
-    await new Promise(() => {});
-  } catch (error) {
-    console.error("Fatal error in main():", error);
-    process.exit(1);
-  }
-}
-
-main();
+// stdout carries JSON-RPC – log to stderr only. The server exits once the client closes stdin.
+serveStdio(createServer, {
+  onerror: (error) => console.error("KRS Poland MCP Server error:", error),
+});
+console.error("KRS Poland MCP Server running on stdio");
