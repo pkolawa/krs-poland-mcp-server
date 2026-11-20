@@ -13,6 +13,9 @@ Serwer MCP udostępniający dane z publicznego API Krajowego Rejestru Sądowego 
   historia wpisów (`Get_KRS_Entry_History`) i obserwowane podmioty (`Check_KRS_Watchlist`: które z ≤50 numerów KRS miały wpis w danym dniu/zakresie ≤31 dni)
 - HTTP client: retry (30s/60s backoff) tylko dla 5xx/408/429/błędów sieci; 404 i 204 → `not_found` bez ponawiania.
   Kolejność URL: query params (działa), potem path params (obecnie zawsze 404 – zapas na zmianę routingu)
+- Przerwa techniczna: API potrafi zwrócić HTTP 200 z `text/html` (strona „Przerwa techniczna”, 2026-11-20). Odpowiedź
+  inna niż JSON → od razu `error` z `reason` (`maintenance` / `invalid_response`), bez retry, kolejnego URL-a i rejestru
+  (30+60 s przekraczało 60 s timeoutu klienta MCP); 5xx z tą stroną też. Komunikaty narzędzi: `apiFailureMessage` (`src/tools/result.ts`)
 - Odpis aktualny podmiotu wykreślonego zwraca 204 – wtedy jedynym źródłem jest odpis pełny (wpis „WYKREŚLENIE…”)
 - Biuletyn (`/api/krs/Biuletyn/{RRRR-MM-DD}`): tablica numerów KRS bez zer wiodących, z duplikatami
   (jedna pozycja na zmianę). `fetchBulletin` normalizuje do 10 cyfr i deduplikuje; krótkie retry (2s/5s),
@@ -103,6 +106,7 @@ src/utils/format.ts — nagłówek, odczyt nazwy/numeru/ostatniego wpisu z odpis
 src/utils/concurrency.ts — mapWithConcurrency (mała współbieżność zapytań do API)
 src/prompts/         — prompty MCP (counterpartyCheck.ts: weryfikacja kontrahenta)
 src/test-setup.ts   — setup Jest (czyszczenie cache przed każdym testem)
+src/test-utils.ts   — atrapy odpowiedzi fetch do testów (jsonResponse, htmlResponse ze stroną „Przerwa techniczna”)
 ```
 
 @TODO.md

@@ -14,7 +14,7 @@ import {
   MAX_ENTRY_LIMIT,
   parseDateInput,
 } from "../analysis/history.js";
-import { errorResult, textResult } from "./result.js";
+import { apiFailureMessage, errorResult, textResult } from "./result.js";
 
 export interface EntryHistoryArgs {
   krs: string;
@@ -104,7 +104,7 @@ export const getKrsEntryHistoryTool = {
 
     if (result.status === "ok") return textResult(render(result.data, result.rejestr, args));
     if (result.status === "error") {
-      return errorResult(`Nie udało się pobrać odpisu pełnego dla KRS ${krs} – API KRS zwróciło błąd. Spróbuj ponownie później.`);
+      return errorResult(`Nie udało się pobrać odpisu pełnego dla KRS ${krs} – ${apiFailureMessage(result.reason)}`);
     }
     return textResult(`Nie znaleziono podmiotu o numerze KRS ${krs} w rejestrze ${registers.join(" ani ")}.`);
   },

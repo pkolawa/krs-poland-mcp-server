@@ -2,8 +2,9 @@ import { getKrsCurrentExtractTool, getKrsFullExtractTool } from "./extract.js";
 import { checkKrsStatusTool } from "./checkStatus.js";
 import { getKrsEntryHistoryTool } from "./entryHistory.js";
 import { getKrsEntityProfileTool } from "./entityProfile.js";
-import { errorResult, textResult } from "./result.js";
+import { apiFailureMessage, errorResult, textResult } from "./result.js";
 import { KrsExtract } from "../types/krs.js";
+import { htmlResponse, jsonResponse } from "../test-utils.js";
 
 const KRS = "0000012345";
 
@@ -27,7 +28,7 @@ const TOOLS: Array<[string, Handler]> = [
 ];
 
 function mockApi(status: number) {
-  jest.spyOn(global, "fetch").mockResolvedValue({ ok: status === 200, status, json: async () => EXTRACT } as Response);
+  jest.spyOn(global, "fetch").mockResolvedValue(jsonResponse(status, EXTRACT));
 }
 
 describe("isError contract", () => {
@@ -36,6 +37,12 @@ describe("isError contract", () => {
   it("textResult and errorResult build one text block, only errorResult flags isError", () => {
     expect(textResult("ok")).toEqual({ content: [{ type: "text", text: "ok" }] });
     expect(errorResult("fail")).toEqual({ content: [{ type: "text", text: "fail" }], isError: true });
+  });
+
+  it("apiFailureMessage names a technical break and an answer that is not JSON", () => {
+    expect(apiFailureMessage()).toBe("API KRS zwróciło błąd. Spróbuj ponownie później.");
+    expect(apiFailureMessage("maintenance")).toContain("przerwę techniczną");
+    expect(apiFailureMessage("invalid_response")).toContain("niebędącą JSON-em");
   });
 
   describe.each(TOOLS)("%s", (_name, handler) => {
@@ -57,6 +64,19 @@ describe("isError contract", () => {
       const result = await handler({ krs: KRS });
       expect(result).toHaveProperty("isError", true);
       expect(result.content[0].text).toContain("API KRS zwróciło błąd");
+    });
+
+    it("reports a technical break after one request, with isError", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue(htmlResponse());
+
+      const result = await handler({ krs: KRS });
+
+      expect(result).toHaveProperty("isError", true);
+      expect(result.content[0].text).toContain(`KRS ${KRS}`);
+      expect(result.content[0].text).toContain("API KRS ma przerwę techniczną");
+      expect(result.content[0].text).toContain("Spróbuj ponownie później");
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -1,8 +1,8 @@
-import { fetchKrsExtractFromRegisters } from "../utils/api.js";
+import { fetchKrsExtractFromRegisters, KrsErrorReason } from "../utils/api.js";
 import { KrsExtract } from "../types/krs.js";
 import { krsLookupInputSchema, Rejestr, registersToCheck } from "../schemas/krs.js";
 import { analyzeCurrentExtract, analyzeEntityWithoutCurrentExtract, StatusReport } from "../analysis/status.js";
-import { errorResult, textResult } from "./result.js";
+import { apiFailureMessage, errorResult, textResult } from "./result.js";
 
 
 function formatReport(report: StatusReport): string {
@@ -16,12 +16,12 @@ function formatReport(report: StatusReport): string {
 
 /**
  * Wynik ustalania statusu podmiotu: z odpisu aktualnego, z odpisu pełnego (podmiot bez odpisu
- * aktualnego, czyli wykreślony), brak podmiotu albo błąd API na danym etapie.
+ * aktualnego, czyli wykreślony), brak podmiotu albo błąd API na danym etapie (z przyczyną, np. przerwa techniczna).
  */
 export type EntityStatusLookup =
   | { status: "current" | "without_current"; rejestr: Rejestr; extract: KrsExtract; report: StatusReport }
   | { status: "not_found" }
-  | { status: "error"; stage: "OdpisAktualny" | "OdpisPelny" };
+  | { status: "error"; stage: "OdpisAktualny" | "OdpisPelny"; reason?: KrsErrorReason };
 
 /**
  * Sprawdza kolejno podane rejestry. Gdy odpisu aktualnego nie ma w żadnym, sięga po odpis pełny,
@@ -33,14 +33,14 @@ export async function lookupEntityStatus(krs: string, registers: Rejestr[]): Pro
     const { rejestr, data } = current;
     return { status: "current", rejestr, extract: data, report: analyzeCurrentExtract(data, rejestr, krs) };
   }
-  if (current.status === "error") return { status: "error", stage: "OdpisAktualny" };
+  if (current.status === "error") return { status: "error", stage: "OdpisAktualny", reason: current.reason };
 
   const full = await fetchKrsExtractFromRegisters<KrsExtract, Rejestr>("OdpisPelny", krs, registers);
   if (full.status === "ok") {
     const { rejestr, data } = full;
     return { status: "without_current", rejestr, extract: data, report: analyzeEntityWithoutCurrentExtract(data, rejestr, krs) };
   }
-  return full.status === "error" ? { status: "error", stage: "OdpisPelny" } : { status: "not_found" };
+  return full.status === "error" ? { status: "error", stage: "OdpisPelny", reason: full.reason } : { status: "not_found" };
 }
 
 /**
@@ -61,8 +61,9 @@ export const checkKrsStatusTool = {
       case "error":
         return errorResult(
           lookup.stage === "OdpisAktualny"
-            ? `Nie udało się pobrać odpisu aktualnego dla KRS ${krs} – API KRS zwróciło błąd. Spróbuj ponownie później.`
-            : `Nie udało się ustalić statusu KRS ${krs} – API KRS zwróciło błąd przy pobieraniu odpisu pełnego.`
+            ? `Nie udało się pobrać odpisu aktualnego dla KRS ${krs} – ${apiFailureMessage(lookup.reason)}`
+            : `Nie udało się ustalić statusu KRS ${krs}: brak odpisu aktualnego, a odpisu pełnego nie udało się pobrać – ` +
+                apiFailureMessage(lookup.reason)
         );
       case "not_found":
         return textResult(`Nie znaleziono podmiotu o numerze KRS ${krs} w rejestrze ${registers.join(" ani ")}.`);

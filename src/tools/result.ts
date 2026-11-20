@@ -1,3 +1,5 @@
+import type { KrsErrorReason } from "../utils/api.js";
+
 /** Wynik narzędzia MCP z jednym blokiem tekstu. */
 export function textResult(text: string) {
   return { content: [{ type: "text" as const, text }] };
@@ -10,4 +12,25 @@ export function textResult(text: string) {
  */
 export function errorResult(text: string) {
   return { content: [{ type: "text" as const, text }], isError: true };
+}
+
+/**
+ * Przyczyna niepowodzenia API KRS do komunikatów narzędzi (po „Nie udało się pobrać … –”).
+ * Przy przerwie technicznej mówi modelowi wprost, że ponawianie od razu nic nie da.
+ */
+export function apiFailureMessage(reason?: KrsErrorReason): string {
+  switch (reason) {
+    case "maintenance":
+      return (
+        "API KRS ma przerwę techniczną – zamiast danych zwraca stronę „Przerwa techniczna”. " +
+        "Spróbuj ponownie później; ponowienie od razu nic nie da."
+      );
+    case "invalid_response":
+      return (
+        "API KRS zwróciło zamiast danych stronę HTML lub inną odpowiedź niebędącą JSON-em – " +
+        "serwis jest chwilowo niedostępny (np. przerwa techniczna). Spróbuj ponownie później."
+      );
+    default:
+      return "API KRS zwróciło błąd. Spróbuj ponownie później.";
+  }
 }

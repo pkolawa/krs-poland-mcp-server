@@ -1,5 +1,6 @@
 import { getKrsEntityProfileTool } from "./entityProfile.js";
 import { KrsExtract } from "../types/krs.js";
+import { jsonResponse } from "../test-utils.js";
 
 const KRS = "0000012345";
 
@@ -19,7 +20,7 @@ function mockApi(routes: Record<string, { status: number; body?: unknown }>) {
     const url = new URL(String(input));
     const rejestr = url.searchParams.get("rejestr") ?? url.pathname.split("/").at(-2);
     const route = routes[`OdpisAktualny/${rejestr}`] ?? { status: 404 };
-    return { ok: route.status === 200, status: route.status, json: async () => route.body } as Response;
+    return jsonResponse(route.status, route.body);
   });
 }
 
