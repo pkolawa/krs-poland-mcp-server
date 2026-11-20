@@ -2,6 +2,7 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { createServer } from "./server.js";
+import { jsonResponse } from "./test-utils.js";
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, "..", "package.json"), "utf8"));
 
@@ -130,11 +131,9 @@ describe("MCP Server", () => {
   });
 
   it("passes validated arguments to the tool handler", async () => {
-    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ odpis: { naglowekA: { numerKRS: KRS }, dane: { dzial1: { danePodmiotu: { nazwa: "SPÓŁKA TESTOWA" } }, dzial2: {} } } }),
-    } as Response);
+    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue(
+      jsonResponse(200, { odpis: { naglowekA: { numerKRS: KRS }, dane: { dzial1: { danePodmiotu: { nazwa: "SPÓŁKA TESTOWA" } }, dzial2: {} } } })
+    );
 
     const result = await client.callTool({ name: "Get_Current_KRS_Record", arguments: { krs: KRS, rejestr: "s", dzialy: [2] } });
 
