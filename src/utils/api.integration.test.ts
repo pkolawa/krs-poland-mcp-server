@@ -219,7 +219,8 @@ describe("Check_KRS_Status against the public API", () => {
   it("reports a number that does not exist as not found", async () => {
     const output = await status("0999999999");
 
-    expect(output).toBe("Nie znaleziono podmiotu o numerze KRS 0999999999 w rejestrze P ani S.");
+    expect(output.split("\n\n")[0]).toBe("Nie znaleziono podmiotu o numerze KRS 0999999999 w rejestrze P ani S.");
+    expect(report(output)).toEqual({ wynik: "nie_znaleziono", krs: "0999999999", sprawdzoneRejestry: ["P", "S"] });
   }, 60_000);
 });
 
