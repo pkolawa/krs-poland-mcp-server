@@ -60,7 +60,9 @@ function render(extract: KrsExtract, rejestr: Rejestr, args: EntryHistoryArgs) {
   if (numerWpisu !== undefined) {
     const changes = describeEntry(extract, rejestr, krs, numerWpisu);
     if (changes) return entryResult(changes);
-    const last = getEntries(extract).at(-1)?.numerWpisu ?? null;
+    // getEntries accepts numeric strings too – the output schema wants a number.
+    const lastEntry = getEntries(extract).at(-1);
+    const last = lastEntry ? Number(lastEntry.numerWpisu) : null;
     const output: EntryHistoryOutput = { wynik: "brak_wpisu", krs, rejestr, numerWpisu, ostatniNumerWpisu: last };
     return structuredResult(
       `Odpis pełny KRS ${krs} (rejestr ${rejestr}) nie zawiera wpisu nr ${numerWpisu}` +

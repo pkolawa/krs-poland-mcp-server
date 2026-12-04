@@ -5,7 +5,9 @@ import { z } from "zod";
  * a w tekście – opis i ten sam JSON. SDK sprawdza `structuredContent` z tym schematem przy każdym udanym wywołaniu,
  * więc schemat musi przepuścić każdą odpowiedź (błędy – `isError` – nie mają `structuredContent`).
  *
- * Obiekty nie są „strict”: nowe pola w raportach nie łamią schematu. Typy raportów z `src/analysis/` muszą dać się
+ * Każde nowe pole raportu trzeba dopisać do schematu: sprawdzenie Zod po stronie serwera przepuszcza nieznane pola,
+ * ale schemat JSON ogłaszany w `tools/list` ma `additionalProperties: false`, a klient MCP sprawdza nim odpowiedź.
+ * Typy raportów z `src/analysis/` muszą dać się
  * przypisać do typów z tych schematów – pilnuje tego kompilator w miejscach, gdzie narzędzia budują wynik.
  * Pole `wynik` odróżnia warianty odpowiedzi jednego narzędzia (np. raport albo „nie znaleziono”).
  */

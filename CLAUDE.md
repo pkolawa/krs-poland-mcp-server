@@ -11,11 +11,14 @@ Serwer MCP udostępniający dane z publicznego API Krajowego Rejestru Sądowego 
 - Sześć narzędzi MCP: odpis aktualny (`Get_Current_KRS_Record`), pełny (`Get_Full_KRS_Record`),
   kontrola statusu z sygnałami ostrzegawczymi (`Check_KRS_Status`), karta podmiotu (`Get_KRS_Entity_Profile`),
   historia wpisów (`Get_KRS_Entry_History`) i obserwowane podmioty (`Check_KRS_Watchlist`: które z ≤50 numerów KRS miały wpis w danym dniu/zakresie ≤31 dni)
-- HTTP client: retry (30s/60s backoff) tylko dla 5xx/408/429/błędów sieci; 404 i 204 → `not_found` bez ponawiania.
+- HTTP client: retry (5s/10s backoff – z 10 s timeoutu na próbę mieści się w 60 s timeoutu klienta MCP) tylko dla
+  5xx/408/429/błędów sieci; po wyczerpaniu prób `error` z `reason: unavailable`, bez kolejnego URL-a i rejestru.
+  404 i 204 → `not_found` bez ponawiania.
   Kolejność URL: query params (działa), potem path params (obecnie zawsze 404 – zapas na zmianę routingu)
 - Przerwa techniczna: API potrafi zwrócić HTTP 200 z `text/html` (strona „Przerwa techniczna”, 2026-11-20). Odpowiedź
   inna niż JSON → od razu `error` z `reason` (`maintenance` / `invalid_response`), bez retry, kolejnego URL-a i rejestru
-  (30+60 s przekraczało 60 s timeoutu klienta MCP); 5xx z tą stroną też. Komunikaty narzędzi: `apiFailureMessage` (`src/tools/result.ts`)
+  (ponawianie przekraczało 60 s timeoutu klienta MCP); ta strona z kodem błędu (5xx, 404, 403…) też – 404 z nią
+  to nie „nie znaleziono”. Komunikaty narzędzi: `apiFailureMessage` (`src/tools/result.ts`)
 - Odpis aktualny podmiotu wykreślonego zwraca 204 – wtedy jedynym źródłem jest odpis pełny (wpis „WYKREŚLENIE…”)
 - Biuletyn (`/api/krs/Biuletyn/{RRRR-MM-DD}`): tablica numerów KRS bez zer wiodących, z duplikatami
   (jedna pozycja na zmianę). `fetchBulletin` normalizuje do 10 cyfr i deduplikuje; krótkie retry (2s/5s),
@@ -66,6 +69,8 @@ Wymagane logowania: `npm login` oraz `mcp-publisher login github` (token rejestr
 - Walidacja inputów przez Zod – wspólne schematy w `src/schemas/krs.ts`; rejestr jest opcjonalny we wszystkich
   narzędziach (bez niego sprawdzane są kolejno P i S)
 - Każde narzędzie ma `annotations: { readOnlyHint: true, openWorldHint: true }`
+- `title` narzędzia to czytelna nazwa dla ludzi po angielsku, zaczynająca się od „KRS” (np. „KRS status and risk signals”),
+  a nie slug – klienci MCP pokazują ją zamiast `name`; pilnuje tego test w `src/server.test.ts`
 - Wyniki narzędzi przez `structuredResult` / `textResult` / `errorResult` (`src/tools/result.ts`): `isError: true`
   tylko przy niepowodzeniu (błąd API, niepoprawne wejście); „nie znaleziono” to zwykła odpowiedź
 - Narzędzia analityczne (status, karta, historia, watchlist) mają `outputSchema` (`src/schemas/output.ts`) i zwracają

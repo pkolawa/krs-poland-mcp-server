@@ -20,7 +20,7 @@ export function createServer(): McpServer {
 
   server.registerTool("Get_Current_KRS_Record",
       {
-          title: "get-krs-current-extract",
+          title: "KRS current extract (raw)",
           description:
               "Get the raw current extract (odpis aktualny) of an entity from KRS as JSON – all register sections " +
               "as they stand today (tens of thousands of characters for a large company; prefer Check_KRS_Status " +
@@ -35,7 +35,7 @@ export function createServer(): McpServer {
 
   server.registerTool("Get_Full_KRS_Record",
       {
-          title: "get-krs-full-extract",
+          title: "KRS full extract (raw)",
           description:
               "Get the raw full extract (odpis pełny) of an entity from KRS as JSON – current data plus the complete " +
               "history of register entries (hundreds of thousands of characters for a large company; prefer " +
@@ -51,7 +51,7 @@ export function createServer(): McpServer {
 
   server.registerTool("Check_KRS_Status",
       {
-          title: "check-krs-status",
+          title: "KRS status and risk signals",
           description:
               "Check whether an entity in KRS is active and list risk signals found in its register entry: " +
               "liquidation, bankruptcy, restructuring, arrangement, suspension, dissolution, tax and other arrears " +
@@ -68,7 +68,7 @@ export function createServer(): McpServer {
 
   server.registerTool("Check_KRS_Watchlist",
       {
-          title: "check-krs-watchlist",
+          title: "KRS watchlist: new entries",
           description:
               `Check which of the watched entities (up to ${MAX_WATCHED_KRS} KRS numbers) had an entry in the KRS register ` +
               `on a given day (data) or within a date range (odDaty/doDaty, up to ${MAX_RANGE_DAYS} days), based on the ` +
@@ -84,7 +84,7 @@ export function createServer(): McpServer {
 
   server.registerTool("Get_KRS_Entry_History",
       {
-          title: "get-krs-entry-history",
+          title: "KRS entry history",
           description:
               "Get a compact history of an entity's entries (wpisy) in KRS, computed from the full extract " +
               "(which for large companies runs to hundreds of thousands of characters). Without numerWpisu: lists entries " +
@@ -101,7 +101,7 @@ export function createServer(): McpServer {
 
   server.registerTool("Get_KRS_Entity_Profile",
       {
-          title: "get-krs-entity-profile",
+          title: "KRS entity profile",
           description:
               "Get a compact profile of an entity from its current KRS extract: NIP/REGON (with NIP status), seat and " +
               "address, contact and e-delivery address, share capital, representation (who can act for the entity and how: " +

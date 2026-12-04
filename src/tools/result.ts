@@ -41,6 +41,8 @@ export function apiFailureMessage(reason?: KrsErrorReason): string {
         "API KRS zwróciło zamiast danych stronę HTML lub inną odpowiedź niebędącą JSON-em – " +
         "serwis jest chwilowo niedostępny (np. przerwa techniczna). Spróbuj ponownie później."
       );
+    case "unavailable":
+      return "API KRS nie odpowiada lub zwraca błędy serwera mimo ponawiania. Spróbuj ponownie później.";
     default:
       return "API KRS zwróciło błąd. Spróbuj ponownie później.";
   }

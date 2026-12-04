@@ -40,7 +40,7 @@ describe("MCP Server", () => {
     const tool = tools["Get_Current_KRS_Record"];
     expect(tool).toBeDefined();
     expect(tool.description).toContain("current extract (odpis aktualny)");
-    expect(tool.title).toBe("get-krs-current-extract");
+    expect(tool.title).toBe("KRS current extract (raw)");
     expect(tool.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
   });
 
@@ -48,7 +48,7 @@ describe("MCP Server", () => {
     const tool = tools["Get_Full_KRS_Record"];
     expect(tool).toBeDefined();
     expect(tool.description).toContain("full extract (odpis pełny)");
-    expect(tool.title).toBe("get-krs-full-extract");
+    expect(tool.title).toBe("KRS full extract (raw)");
     expect(tool.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
   });
 
@@ -62,7 +62,7 @@ describe("MCP Server", () => {
   it("registers Check_KRS_Status tool as read-only", () => {
     const tool = tools["Check_KRS_Status"];
     expect(tool).toBeDefined();
-    expect(tool.title).toBe("check-krs-status");
+    expect(tool.title).toBe("KRS status and risk signals");
     expect(tool.description).toContain("risk signals");
     expect(tool.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
   });
@@ -70,7 +70,7 @@ describe("MCP Server", () => {
   it("registers Check_KRS_Watchlist tool as read-only", () => {
     const tool = tools["Check_KRS_Watchlist"];
     expect(tool).toBeDefined();
-    expect(tool.title).toBe("check-krs-watchlist");
+    expect(tool.title).toBe("KRS watchlist: new entries");
     expect(tool.description).toContain("daily KRS bulletin");
     expect(tool.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
     expect(properties("Check_KRS_Watchlist").sort()).toEqual(["data", "doDaty", "krs", "odDaty", "szczegoly"]);
@@ -80,7 +80,7 @@ describe("MCP Server", () => {
   it("registers Get_KRS_Entry_History tool as read-only", () => {
     const tool = tools["Get_KRS_Entry_History"];
     expect(tool).toBeDefined();
-    expect(tool.title).toBe("get-krs-entry-history");
+    expect(tool.title).toBe("KRS entry history");
     expect(tool.description).toContain("history");
     expect(tool.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
     expect(properties("Get_KRS_Entry_History")).toEqual(["krs", "rejestr", "odDaty", "numerWpisu", "limit"]);
@@ -89,12 +89,18 @@ describe("MCP Server", () => {
   it("registers Get_KRS_Entity_Profile tool", () => {
     const tool = tools["Get_KRS_Entity_Profile"];
     expect(tool).toBeDefined();
-    expect(tool.title).toBe("get-krs-entity-profile");
+    expect(tool.title).toBe("KRS entity profile");
     expect(tool.description).toContain("Personal data is never returned");
   });
 
   it("registers exactly 6 tools", () => {
     expect(Object.keys(tools)).toHaveLength(6);
+  });
+
+  it("gives every tool a readable title – words for people, not a slug or the tool name", () => {
+    for (const [name, tool] of Object.entries(tools)) {
+      expect({ name, title: tool.title }).toEqual({ name, title: expect.stringMatching(/^KRS( [^\s_-]+)+$/) });
+    }
   });
 
   it("makes rejestr optional everywhere – P and S are checked in turn when it is omitted", () => {

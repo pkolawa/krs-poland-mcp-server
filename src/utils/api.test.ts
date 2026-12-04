@@ -249,18 +249,26 @@ describe('KRS API Utilities', () => {
     });
 
     it('reports error rather than not_found when one URL failed and another answered 404', async () => {
-      jest.useFakeTimers();
       jest.spyOn(console, 'error').mockImplementation(() => undefined);
       jest.spyOn(global, 'fetch').mockImplementation(async (input) =>
-        String(input) === urls[0] ? jsonResponse(503) : jsonResponse(404),
+        String(input) === urls[0] ? jsonResponse(400) : jsonResponse(404),
       );
 
+      expect(await fetchKrs<KrsExtract>(urls)).toEqual({ status: 'error', error: 'HTTP 400' });
+    });
+
+    it('gives up within the client timeout when the server keeps failing, without asking the fallback URL', async () => {
+      jest.useFakeTimers();
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse(503));
+
       const resultPromise = fetchKrs<KrsExtract>(urls);
-      await jest.advanceTimersByTimeAsync(30_000);
-      await jest.advanceTimersByTimeAsync(60_000);
+      await jest.advanceTimersByTimeAsync(15_000);
       const result = await resultPromise;
 
-      expect(result).toEqual({ status: 'error', error: 'HTTP 503' });
+      expect(result).toEqual({ status: 'error', error: 'HTTP 503', reason: 'unavailable' });
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(fetchSpy.mock.calls.every(([input]) => String(input) === urls[0])).toBe(true);
     });
 
     it('retries 429 responses', async () => {
@@ -332,6 +340,15 @@ describe('KRS API Utilities', () => {
         expect(fetchSpy).toHaveBeenCalledTimes(1);
       });
 
+      it.each([404, 403])('does not take the technical-break page served with HTTP %i for a missing entity', async (status) => {
+        const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(htmlResponse(status));
+
+        const result = await fetchKrs<KrsExtract>(urls);
+
+        expect(result).toMatchObject({ status: 'error', reason: 'maintenance' });
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
       it('still retries a 5xx with another HTML page (e.g. a proxy error)', async () => {
         jest.useFakeTimers();
         const fetchSpy = jest
@@ -343,7 +360,7 @@ describe('KRS API Utilities', () => {
         await jest.advanceTimersByTimeAsync(60_000);
         const result = await resultPromise;
 
-        expect(result).toEqual({ status: 'error', error: 'HTTP 502' });
+        expect(result).toEqual({ status: 'error', error: 'HTTP 502', reason: 'unavailable' });
         expect(fetchSpy).toHaveBeenCalledTimes(3);
       });
     });
@@ -412,7 +429,7 @@ describe('KRS API Utilities', () => {
       await jest.advanceTimersByTimeAsync(5_000);
       const result = await resultPromise;
 
-      expect(result).toEqual({ status: 'error', error: 'HTTP 503' });
+      expect(result).toEqual({ status: 'error', error: 'HTTP 503', reason: 'unavailable' });
       expect(fetchSpy).toHaveBeenCalledTimes(3);
     });
 

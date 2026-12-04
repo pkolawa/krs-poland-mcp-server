@@ -142,6 +142,16 @@ describe("Get_KRS_Entry_History handler", () => {
     expect(jsonFrom(output)).toEqual({ wynik: "brak_wpisu", krs: KRS, rejestr: "P", numerWpisu: 7, ostatniNumerWpisu: 3 });
   });
 
+  it("returns the last entry number as a number when the API sends entry numbers as strings", async () => {
+    const wpis = [{ numerWpisu: "1", dataWpisu: "11.06.2001" }, { numerWpisu: "2", dataWpisu: "04.07.2005" }];
+    const body = { odpis: { naglowekP: { numerKRS: KRS, wpis }, dane: {} } };
+    mockApi({ "OdpisPelny/P": { status: 200, body } });
+
+    const output = await run({ krs: KRS, rejestr: "P", numerWpisu: 7 });
+
+    expect(jsonFrom(output)).toMatchObject({ wynik: "brak_wpisu", ostatniNumerWpisu: 2 });
+  });
+
   it("says the entity was not found when every register answers 404", async () => {
     const fetchSpy = mockApi({});
 
