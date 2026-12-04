@@ -4,7 +4,7 @@ import { KrsExtract, KrsOdpis } from "../types/krs.js";
 import { krsLookupInputSchema, Rejestr, registersToCheck } from "../schemas/krs.js";
 import { formatCompanyHeadline } from "../utils/format.js";
 import { isRecord } from "../analysis/values.js";
-import { errorResult, textResult } from "./result.js";
+import { apiFailureMessage, errorResult, textResult } from "./result.js";
 
 interface ExtractLabels {
   /** "Odpis aktualny" – nagłówek odpowiedzi. */
@@ -140,7 +140,7 @@ export function createExtractTool(type: ExtractType) {
           return textResult(`${lines.join("\n")}\n\n${JSON.stringify(extract)}`);
         }
         case "error":
-          return errorResult(`Nie udało się pobrać ${labels.genitive} dla KRS ${krs} – API KRS zwróciło błąd. Spróbuj ponownie później.`);
+          return errorResult(`Nie udało się pobrać ${labels.genitive} dla KRS ${krs} – ${apiFailureMessage(result.reason)}`);
         case "not_found":
           return textResult(
             `Nie znaleziono ${labels.genitive} dla KRS ${krs} w rejestrze ${registers.join(" ani ")}.${labels.notFoundHint}`

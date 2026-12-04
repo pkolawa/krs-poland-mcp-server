@@ -1,5 +1,6 @@
 import { getKrsEntityProfileTool } from "./entityProfile.js";
 import { KrsExtract } from "../types/krs.js";
+import { jsonResponse, expectStructuredResult } from "../test-utils.js";
 
 const KRS = "0000012345";
 
@@ -19,12 +20,15 @@ function mockApi(routes: Record<string, { status: number; body?: unknown }>) {
     const url = new URL(String(input));
     const rejestr = url.searchParams.get("rejestr") ?? url.pathname.split("/").at(-2);
     const route = routes[`OdpisAktualny/${rejestr}`] ?? { status: 404 };
-    return { ok: route.status === 200, status: route.status, json: async () => route.body } as Response;
+    return jsonResponse(route.status, route.body);
   });
 }
 
+/** The answer's text; a successful one is also checked against the tool's outputSchema. */
 async function text(args: { krs: string; rejestr?: "P" | "S" }): Promise<string> {
-  return (await getKrsEntityProfileTool.handler(args)).content[0].text;
+  const result = await getKrsEntityProfileTool.handler(args);
+  expectStructuredResult(result, getKrsEntityProfileTool.outputSchema);
+  return result.content[0].text;
 }
 
 describe("Get_KRS_Entity_Profile handler", () => {
@@ -47,10 +51,11 @@ describe("Get_KRS_Entity_Profile handler", () => {
   it("points to the status and history tools when there is no current extract", async () => {
     mockApi({ "OdpisAktualny/P": { status: 204 } });
 
-    expect(await text({ krs: KRS })).toBe(
-      `Nie znaleziono odpisu aktualnego dla KRS ${KRS} w rejestrze P ani S. ` +
-        "Podmiot wykreślony z rejestru nie ma karty – jego status i historię pokażą Check_KRS_Status i Get_KRS_Entry_History."
-    );
+    const hint = "Podmiot wykreślony z rejestru nie ma karty – jego status i historię pokażą Check_KRS_Status i Get_KRS_Entry_History.";
+    const output = await text({ krs: KRS });
+
+    expect(output.split("\n\n")[0]).toBe(`Nie znaleziono odpisu aktualnego dla KRS ${KRS} w rejestrze P ani S. ${hint}`);
+    expect(JSON.parse(output.split("\n\n")[1])).toEqual({ wynik: "nie_znaleziono", krs: KRS, sprawdzoneRejestry: ["P", "S"], uwagi: [hint] });
   });
 
   it("reports an API failure instead of 'not found'", async () => {

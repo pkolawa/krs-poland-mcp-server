@@ -1,7 +1,8 @@
 const USER_AGENT = "krs-mcp/1.0";
 
 const REQUEST_TIMEOUT_MS = 10_000;
-const RETRY_DELAYS_MS = [30_000, 60_000];
+// Three attempts of up to 10 s each plus these pauses stay under the MCP client's request timeout (60 s).
+const RETRY_DELAYS_MS = [5_000, 10_000];
 
 // Known public base for KRS Open API (REST returning JSON odpisy).
 // If MS changes routing/domains, adjust this single constant.
@@ -10,13 +11,24 @@ const KRS_API_BASE = "https://api-krs.ms.gov.pl/api/krs";
 export type ExtractType = "OdpisAktualny" | "OdpisPelny";
 
 /**
+ * Why a request failed, when the API as a whole is unavailable rather than one request:
+ * - `maintenance` – the API answered with its "Przerwa techniczna" (technical break) HTML page,
+ * - `invalid_response` – some other answer that is not JSON (e.g. a different HTML page),
+ * - `unavailable` – server errors (5xx/408/429) or network failures that outlasted every retry.
+ * Such errors are not retried, and the remaining URLs and registers are not asked either.
+ */
+export type KrsErrorReason = "maintenance" | "invalid_response" | "unavailable";
+
+/**
  * Wynik zapytania do API KRS. `not_found` oznacza odpowiedź 404 (podmiotu nie ma w danym rejestrze)
  * albo 204 (podmiot wykreślony – istnieje tylko odpis pełny).
  */
 export type KrsFetchResult<T> =
   | { status: "ok"; data: T }
   | { status: "not_found" }
-  | { status: "error"; error: string };
+  | { status: "error"; error: string; reason?: KrsErrorReason };
+
+type KrsFetchError = Extract<KrsFetchResult<unknown>, { status: "error" }>;
 
 /**
  * Build URL for KRS odpis (OdpisAktualny/OdpisPelny) with rejestr as a query param:
@@ -48,8 +60,52 @@ function isRetryableStatus(status: number): boolean {
   return status >= 500 || status === 408 || status === 429;
 }
 
+/**
+ * The page the API serves during a technical break: `<title>Przerwa techniczna</title>`, seen on 2026-11-20
+ * with HTTP 200 and `content-type: text/html`. It stays up far longer than the retry delays.
+ */
+const MAINTENANCE_PAGE_PATTERN = /przerwa\s+techniczna/i;
+
+function maintenanceError(httpStatus: number): KrsFetchError {
+  return { status: "error", error: `przerwa techniczna API KRS (HTTP ${httpStatus}, strona HTML zamiast JSON)`, reason: "maintenance" };
+}
+
+/**
+ * Reads a 2xx body as JSON. An HTML page or any other body that is not JSON is an error with a reason,
+ * returned at once: retrying would not help and could outlast the MCP client's request timeout (60 s).
+ * A failure while reading the body (connection reset) still throws and is retried.
+ */
+async function parseJsonBody<T>(res: Response): Promise<Exclude<KrsFetchResult<T>, { status: "not_found" }>> {
+  const body = await res.text();
+  const contentType = res.headers.get("content-type") ?? "";
+  const isHtml = /html/i.test(contentType) || /^\s*</.test(body);
+  if (!isHtml) {
+    try {
+      return { status: "ok", data: JSON.parse(body) as T };
+    } catch {
+      // Reported below as a response that is not JSON.
+    }
+  }
+  if (MAINTENANCE_PAGE_PATTERN.test(body)) return maintenanceError(res.status);
+  return {
+    status: "error",
+    error: `odpowiedź API KRS nie jest JSON-em (HTTP ${res.status}, ${contentType || "bez content-type"})`,
+    reason: "invalid_response",
+  };
+}
+
+/**
+ * Whether an error answer carries the technical-break page. The body of a retryable status is always read;
+ * for other statuses (404, 403…) only when the content type says HTML, so ordinary JSON errors are left alone.
+ */
+async function servesMaintenancePage(res: Response): Promise<boolean> {
+  const isHtml = /html/i.test(res.headers?.get("content-type") ?? "");
+  if (!isHtml && !isRetryableStatus(res.status)) return false;
+  return MAINTENANCE_PAGE_PATTERN.test(await res.text());
+}
+
 export interface FetchKrsOptions {
-  /** Pauses before successive retries; defaults to 30 s and 60 s. An empty list disables retries. */
+  /** Pauses before successive retries; defaults to 5 s and 10 s. An empty list disables retries. */
   retryDelaysMs?: readonly number[];
 }
 
@@ -69,11 +125,23 @@ async function fetchKrsSingle<T>(
     try {
       const res = await fetch(url, { headers, signal: controller.signal });
       // 204 is what OdpisAktualny answers for an entity struck off the register: it exists, but has no current extract.
-      if (res.status === 404 || res.status === 204) {
+      if (res.status === 204) {
+        return { status: "not_found" };
+      }
+      // A technical break may come with any error status (404, 403, 503…): it must not pass for "not found",
+      // and waiting will not end it.
+      if (!res.ok && (await servesMaintenancePage(res))) {
+        const result = maintenanceError(res.status);
+        console.error("KRS request error (not retried):", result.error);
+        return result;
+      }
+      if (res.status === 404) {
         return { status: "not_found" };
       }
       if (res.ok) {
-        return { status: "ok", data: (await res.json()) as T };
+        const result = await parseJsonBody<T>(res);
+        if (result.status === "error") console.error("KRS request error (not retried):", result.error);
+        return result;
       }
       if (!isRetryableStatus(res.status)) {
         if (logFailure) console.error("KRS request error:", `HTTP ${res.status}`);
@@ -96,7 +164,8 @@ async function fetchKrsSingle<T>(
     }
   }
 
-  return { status: "error", error: lastError };
+  // The API kept failing through every retry – the fallback URL and the other register would only repeat the wait.
+  return { status: "error", error: lastError, reason: "unavailable" };
 }
 
 async function fetchKrsUncached<T>(urls: string[], retryDelaysMs: readonly number[]): Promise<KrsFetchResult<T>> {
@@ -106,6 +175,8 @@ async function fetchKrsUncached<T>(urls: string[], retryDelaysMs: readonly numbe
     const logFailure = index === urls.length - 1;
     const result = await fetchKrsSingle<T>(urls[index], logFailure, retryDelaysMs);
     if (result.status === "ok") return result;
+    // The whole API is down (technical break) – the fallback URL would get the same page.
+    if (result.status === "error" && result.reason) return result;
     if (result.status === "error" && !firstError) firstError = result;
   }
 
@@ -175,7 +246,8 @@ function cached<T>(key: string, load: () => Promise<KrsFetchResult<T>>): Promise
 /**
  * Tries each URL in order and returns the first successful response.
  * When none succeeds, reports `error` if any URL failed for a reason other than 404,
- * and `not_found` only when every URL answered 404. Results are cached (see `cached`).
+ * and `not_found` only when every URL answered 404. An error with a `reason` (technical break,
+ * answer that is not JSON) stops at once. Results are cached (see `cached`).
  */
 export function fetchKrs<T>(urlOrUrls: string | string[], options: FetchKrsOptions = {}): Promise<KrsFetchResult<T>> {
   const urls = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
@@ -190,12 +262,13 @@ export function fetchKrsExtract<T>(opts: { type: ExtractType; rejestr: string; k
 export type KrsRegisterFetchResult<T, R extends string = string> =
   | { status: "ok"; rejestr: R; data: T }
   | { status: "not_found" }
-  | { status: "error" };
+  | { status: "error"; reason?: KrsErrorReason };
 
 /**
  * Fetches the extract from the first register (in the given order) that has the entity.
  * Reports `error` when no register returned it and at least one failed, because then a missing
  * entity cannot be told apart from an API outage; `not_found` only when every register said so.
+ * An error with a `reason` (technical break) is returned at once, without asking the next register.
  */
 export async function fetchKrsExtractFromRegisters<T, R extends string>(
   type: ExtractType,
@@ -206,6 +279,7 @@ export async function fetchKrsExtractFromRegisters<T, R extends string>(
   for (const rejestr of registers) {
     const result = await fetchKrsExtract<T>({ type, rejestr, krs });
     if (result.status === "ok") return { status: "ok", rejestr, data: result.data };
+    if (result.status === "error" && result.reason) return { status: "error", reason: result.reason };
     if (result.status === "error") apiFailed = true;
   }
   return apiFailed ? { status: "error" } : { status: "not_found" };
@@ -222,7 +296,7 @@ export async function makeKRSRequest<T>(urlOrUrls: string | string[]): Promise<T
 
 /**
  * One bulletin call per day of a range adds up, so a failing day gives up after a few seconds
- * instead of the 90 s used for single extracts – the caller reports it as a day not fetched.
+ * instead of the 15 s used for single extracts – the caller reports it as a day not fetched.
  */
 const BULLETIN_RETRY_DELAYS_MS = [2_000, 5_000];
 
@@ -242,6 +316,7 @@ export function normalizeKrsNumber(value: unknown): string | null {
  * KRS numbers of entities that had an entry in the register on the given day (YYYY-MM-DD),
  * normalized to 10 digits and without the duplicates the API returns (one item per change).
  * A 404/204 is reported as an error, not as an empty day, so a moved endpoint cannot pass for "no changes".
+ * A technical break (HTML page instead of JSON) is an error with a `reason`, returned without the short retries.
  */
 export async function fetchBulletin(
   date: string

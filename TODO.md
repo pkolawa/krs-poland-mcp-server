@@ -24,3 +24,9 @@
 - [ ] Porównanie kilku podmiotów (karta/status obok siebie)
 - [x] Filtr działów dla `Get_Full_KRS_Record` (np. tylko `dzial2`) – odpis pełny dużej spółki ma setki tysięcy znaków — parametr `dzialy` w obu narzędziach odpisu, JSON bez wcięć
 
+## Wersja 2.0.0
+- [x] Migracja na SDK MCP v2 (`@modelcontextprotocol/server` 2.4) i `engines` Node ≥ 22 – Node 18 i 20 są po końcu wsparcia
+- [x] Ustrukturyzowane odpowiedzi (`outputSchema` + `structuredContent`) w narzędziach analitycznych; tekst bez JSON-a z wcięciami — `src/schemas/output.ts`, pole `wynik`
+- [x] Czytelne tytuły narzędzi (`title` to dziś slugi, np. `get-krs-current-extract`) — np. „KRS status and risk signals”
+- [x] Przerwa techniczna API KRS (200 ze stroną HTML „Przerwa techniczna”) – rozpoznać i od razu zwrócić błąd zamiast
+      ponawiać po 30 s i 60 s (klient MCP przerywa wywołanie po 60 s) — błąd po jednym zapytaniu, narzędzia mówią o przerwie

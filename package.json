@@ -39,18 +39,19 @@
     "krs-poland-mcp-server": "build/index.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "bugs": {
     "url": "https://github.com/pkolawa/krs-poland-mcp-server/issues"
   },
   "homepage": "https://github.com/pkolawa/krs-poland-mcp-server#readme",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "^2.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "^2.4.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.3.1",
     "esbuild": "^0.28.2",

@@ -279,7 +279,7 @@ export function buildEntityProfile(extract: KrsExtract, rejestr: Rejestr, krs: s
     .map((organ) => ({ nazwa: str(organ.nazwa) ?? "ORGAN NADZORU", liczbaCzlonkow: asItems(organ.sklad).length }));
 
   return {
-    krs: naglowek?.numerKRS ?? krs,
+    krs: str(naglowek?.numerKRS) ?? krs,
     rejestr,
     nazwa: getEntityName(extract) ?? null,
     formaPrawna: currentFieldValue(danePodmiotu?.formaPrawna, "formaPrawna") ?? null,
@@ -289,8 +289,8 @@ export function buildEntityProfile(extract: KrsExtract, rejestr: Rejestr, krs: s
       statusNip: str(identyfikatory.statusNip),
       dataDecyzjiWSprawieNip: str(identyfikatory.dataDecyzji),
     }) ?? {}) as Record<string, string>,
-    stanZDnia: naglowek?.stanZDnia ?? null,
-    dataRejestracjiWKRS: naglowek?.dataRejestracjiWKRS ?? null,
+    stanZDnia: str(naglowek?.stanZDnia) ?? null,
+    dataRejestracjiWKRS: str(naglowek?.dataRejestracjiWKRS) ?? null,
     status: { ocena: status.ocena, podsumowanie: status.podsumowanie, sygnaly: [...signalCodes] },
     siedziba: formatSeat(siedzibaIAdres.siedziba),
     adres: formatAddress(siedzibaIAdres.adres),

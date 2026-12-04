@@ -1,6 +1,5 @@
 import { buildEntityProfile, formatAddress, formatSeat } from "./profile.js";
 import { KrsExtract, KrsOdpisDane } from "../types/krs.js";
-import { formatCompactJson } from "../utils/format.js";
 
 const TODAY = new Date(Date.UTC(2026, 10, 13));
 const KRS = "0000012345";
@@ -134,7 +133,7 @@ describe("buildEntityProfile", () => {
   });
 
   it("never returns personal data, although the API sends masked names, PESEL and birth dates", () => {
-    const json = formatCompactJson(profile);
+    const json = JSON.stringify(profile);
     expect(json).not.toMatch(/pesel|dataUrodzenia|05\.04\.1969|nazwisko|"imie/i);
     expect(json).not.toMatch(/[A-ZĄĆĘŁŃÓŚŹŻ0-9]\*{2,}/);
   });

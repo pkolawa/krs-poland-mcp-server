@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getKrsEntryHistoryTool } from "./entryHistory.js";
 import { KrsExtract } from "../types/krs.js";
+import { jsonResponse, expectStructuredResult } from "../test-utils.js";
 
 const KRS = "0000012345";
 
@@ -41,14 +42,16 @@ function mockApi(routes: Routes) {
     const type = url.pathname.includes("OdpisPelny") ? "OdpisPelny" : "OdpisAktualny";
     const rejestr = url.searchParams.get("rejestr") ?? url.pathname.split("/").at(-2);
     const route = routes[`${type}/${rejestr}`] ?? { status: 404 };
-    return { ok: route.status === 200, status: route.status, json: async () => route.body } as Response;
+    return jsonResponse(route.status, route.body);
   });
 }
 
 type Args = Parameters<typeof getKrsEntryHistoryTool.handler>[0];
 
+/** The answer's text; a successful one is also checked against the tool's outputSchema. */
 async function run(args: Args): Promise<string> {
   const result = await getKrsEntryHistoryTool.handler(args);
+  expectStructuredResult(result, getKrsEntryHistoryTool.outputSchema);
   return result.content[0].text;
 }
 
@@ -119,12 +122,15 @@ describe("Get_KRS_Entry_History handler", () => {
     ]);
   });
 
-  it("formats flat values on one line", async () => {
+  it("returns the changes as structured content and the same JSON on one line of text", async () => {
     mockApi({ "OdpisPelny/P": { status: 200, body: FULL } });
 
-    const output = await run({ krs: KRS, rejestr: "P", numerWpisu: 3 });
+    const result = await getKrsEntryHistoryTool.handler({ krs: KRS, rejestr: "P", numerWpisu: 3 });
+    const changes = expectStructuredResult(result, getKrsEntryHistoryTool.outputSchema);
 
-    expect(output).toContain('"wprowadzono": [\n        { "wartosc": "5000,00", "waluta": "PLN" }\n      ]');
+    expect(changes?.wynik).toBe("wpis");
+    expect(JSON.stringify(changes)).toContain('"wprowadzono":[{"wartosc":"5000,00","waluta":"PLN"}]');
+    expect(result.content[0].text.split("\n")).toHaveLength(4);
   });
 
   it("names the available range when the entry does not exist", async () => {
@@ -132,7 +138,18 @@ describe("Get_KRS_Entry_History handler", () => {
 
     const output = await run({ krs: KRS, rejestr: "P", numerWpisu: 7 });
 
-    expect(output).toBe(`Odpis pełny KRS ${KRS} (rejestr P) nie zawiera wpisu nr 7 – wpisy mają numery od 1 do 3.`);
+    expect(output.split("\n\n")[0]).toBe(`Odpis pełny KRS ${KRS} (rejestr P) nie zawiera wpisu nr 7 – wpisy mają numery od 1 do 3.`);
+    expect(jsonFrom(output)).toEqual({ wynik: "brak_wpisu", krs: KRS, rejestr: "P", numerWpisu: 7, ostatniNumerWpisu: 3 });
+  });
+
+  it("returns the last entry number as a number when the API sends entry numbers as strings", async () => {
+    const wpis = [{ numerWpisu: "1", dataWpisu: "11.06.2001" }, { numerWpisu: "2", dataWpisu: "04.07.2005" }];
+    const body = { odpis: { naglowekP: { numerKRS: KRS, wpis }, dane: {} } };
+    mockApi({ "OdpisPelny/P": { status: 200, body } });
+
+    const output = await run({ krs: KRS, rejestr: "P", numerWpisu: 7 });
+
+    expect(jsonFrom(output)).toMatchObject({ wynik: "brak_wpisu", ostatniNumerWpisu: 2 });
   });
 
   it("says the entity was not found when every register answers 404", async () => {
@@ -140,7 +157,8 @@ describe("Get_KRS_Entry_History handler", () => {
 
     const output = await run({ krs: KRS });
 
-    expect(output).toBe(`Nie znaleziono podmiotu o numerze KRS ${KRS} w rejestrze P ani S.`);
+    expect(output.split("\n\n")[0]).toBe(`Nie znaleziono podmiotu o numerze KRS ${KRS} w rejestrze P ani S.`);
+    expect(jsonFrom(output)).toEqual({ wynik: "nie_znaleziono", krs: KRS, sprawdzoneRejestry: ["P", "S"] });
     // 2 registers × 2 URL variants, each answered once (no retries on 404); the current extract is never needed.
     expect(fetchSpy).toHaveBeenCalledTimes(4);
     expect(fetchSpy.mock.calls.every(([url]) => String(url).includes("OdpisPelny"))).toBe(true);

@@ -688,7 +688,7 @@ function analyzeFinancialStatements(
 
   const summary: FinancialStatementsSummary = {
     ostatnieZlozone: lastFiled
-      ? { zaOkres: lastFiled.entry.zaOkresOdDo ?? "", dataZlozenia: lastFiled.entry.dataZlozenia ?? null }
+      ? { zaOkres: str(lastFiled.entry.zaOkresOdDo) ?? "", dataZlozenia: str(lastFiled.entry.dataZlozenia) ?? null }
       : null,
     oczekiwaneZaRokObrotowyDo: formatKrsDate(expected),
   };
@@ -778,15 +778,15 @@ export function analyzeCurrentExtract(extract: KrsExtract, rejestr: Rejestr, krs
   ]);
 
   return {
-    krs: naglowek?.numerKRS ?? krs,
+    krs: str(naglowek?.numerKRS) ?? krs,
     rejestr,
     nazwa: getEntityName(extract) ?? null,
     formaPrawna: formaPrawna ?? null,
     ocena: assess(signals),
     podsumowanie: summarizeSignals(signals),
-    stanZDnia: naglowek?.stanZDnia ?? null,
-    dataRejestracjiWKRS: naglowek?.dataRejestracjiWKRS ?? null,
-    dataOstatniegoWpisu: naglowek?.dataOstatniegoWpisu ?? null,
+    stanZDnia: str(naglowek?.stanZDnia) ?? null,
+    dataRejestracjiWKRS: str(naglowek?.dataRejestracjiWKRS) ?? null,
+    dataOstatniegoWpisu: str(naglowek?.dataOstatniegoWpisu) ?? null,
     sygnaly: signals,
     sprawozdaniaFinansowe: financial.summary,
     uwagi: NOTES,
@@ -803,13 +803,13 @@ export function analyzeEntityWithoutCurrentExtract(extract: KrsExtract, rejestr:
   const deletion = [...wpisy].reverse().find((wpis) => /WYKREŚLENIE Z (KRAJOWEGO )?REJESTRU/i.test(wpis.opis ?? ""));
 
   const base = {
-    krs: naglowek?.numerKRS ?? krs,
+    krs: str(naglowek?.numerKRS) ?? krs,
     rejestr,
     nazwa: getEntityName(extract) ?? null,
     formaPrawna: currentFieldValue(getDanePodmiotu(extract)?.formaPrawna, "formaPrawna") ?? null,
-    stanZDnia: naglowek?.stanZDnia ?? null,
-    dataRejestracjiWKRS: wpisy[0]?.dataWpisu ?? null,
-    dataOstatniegoWpisu: wpisy[wpisy.length - 1]?.dataWpisu ?? null,
+    stanZDnia: str(naglowek?.stanZDnia) ?? null,
+    dataRejestracjiWKRS: str(wpisy[0]?.dataWpisu) ?? null,
+    dataOstatniegoWpisu: str(wpisy[wpisy.length - 1]?.dataWpisu) ?? null,
     uwagi: NOTES.slice(0, 1),
   };
 
