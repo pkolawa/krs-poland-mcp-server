@@ -15,7 +15,7 @@ import { counterpartyCheckPrompt } from "./prompts/counterpartyCheck.js";
 export function createServer(): McpServer {
   const server = new McpServer({
     name: "KRS Poland MCP Server",
-    version: "1.6.0",
+    version: "2.0.0",
   });
 
   server.registerTool("Get_Current_KRS_Record",
